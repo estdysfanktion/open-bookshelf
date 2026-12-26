@@ -424,3 +424,90 @@ button.shelf-label:focus-visible {
     flex-direction: column;
   }
 }
+
+#search-books {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  font-size: 15px;
+  margin-left: auto;
+  padding-inline: 12px;
+}
+
+/* Library search */
+body:has(.library-search[open]) { overflow: hidden; }
+.library-search {
+  color-scheme: dark;
+  color: #fff;
+  background: #000;
+  border: 0;
+  margin: auto;
+  width: min(840px, 96vw);
+  height: min(610px, 88dvh);
+  max-width: 100vw;
+  max-height: 100dvh;
+  font: 15px var(--font-sans);
+}
+.library-search::backdrop { background: rgb(0 0 0 / 65%); }
+.library-search[open] { display: flex; flex-direction: column; }
+.library-search header, .library-search [role=option] {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 16px;
+  border-bottom: 1px solid #303030;
+}
+.library-search input, .library-search button {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+}
+.library-search input { flex: 1; min-width: 0; font-size: 17px; outline: none; }
+.library-search header:focus-within { border-color: #aaa; }
+.library-search button { text-align: left; cursor: pointer; }
+.library-search header button { font-size: 24px; width: 32px; text-align: center; }
+.library-search small { font-size: 13px; color: #bfbfbf; }
+.search-body {
+  display: grid;
+  grid-template-columns: 55% 45%;
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+#matches { position: relative; overflow-y: auto; overscroll-behavior: contain; }
+.library-search [role=option] { cursor: pointer; justify-content: space-between; }
+.library-search [role=option]:hover { background: #111; }
+.library-search [aria-selected=true] { background: #202020; box-shadow: inset 2px 0 white; }
+.library-search [role=option] span { font: 18px Georgia, serif; overflow-wrap: anywhere; }
+.library-search [role=option] small { text-align: right; max-width: 42%; overflow-wrap: anywhere; }
+.library-search section { overflow: auto; padding: 22px; border-left: 1px solid #303030; }
+.library-search .search-cover { display: block; padding: 6px; font: 16px Georgia, serif; overflow-wrap: anywhere; text-align: center; overflow: hidden; width: 130px; aspect-ratio: 2 / 3; margin-bottom: 16px; }
+.library-search .search-title { font: 25px Georgia, serif; overflow-wrap: anywhere; }
+.library-search section p { margin: 6px 0 10px; }
+.no-matches { grid-area: 1 / 1 / -1 / -1; padding: 22px; }
+@media (max-width: 680px) {
+  .library-search { width: 100vw; height: 100dvh; margin: 0; }
+  .search-body { grid-template-columns: 100%; grid-template-rows: auto minmax(0, 1fr); }
+  #matches { grid-row: 2; }
+  .library-search section:not([hidden]) {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 14px 16px;
+    border: 0;
+    border-bottom: 1px solid #444;
+    max-height: min(34dvh, 156px);
+  }
+  .library-search .search-cover { width: 70px; flex: none; margin: 0; }
+  .library-search .search-title { font-size: 20px; }
+  .library-search section p { margin: 4px 0; }
+}
+@media (max-width: 480px) {
+  .topbar-main { column-gap: 8px; }
+  .title-block { flex: 1; min-width: 0; }
+  .title-block h1 { font-size: clamp(16px, 5vw, 22px); }
+  #search-books { padding-inline: 8px; font-size: 14px; }
+  .view-tabs { flex-basis: 100%; justify-content: center; }
+}

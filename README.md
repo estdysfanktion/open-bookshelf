@@ -21,6 +21,8 @@ Open [your bookshelf](http://127.0.0.1:4173) in a recent browser. Keep the termi
 
 Prefer a download? Choose **Code → Download ZIP** on GitHub, unzip it and open a terminal in the extracted folder. Start with `npm ci`.
 
+Press **/** or choose **Search** to browse the full library alphabetically. Type a title or author, use the arrow keys to select a book and press Enter to open its details. Escape returns to the shelf.
+
 ## Bring your books
 
 Keep your export outside the repository. Replace the quoted example path with the path to your CSV file. You can drag the file into most terminals to paste its path.

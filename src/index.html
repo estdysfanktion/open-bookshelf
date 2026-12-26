@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#D9D1C5" />
   <!-- Fetch the books while app.js is still loading. app.js asks for the same file and gets this copy. -->
   <link rel="preload" href="data/books.json" as="fetch" crossorigin />
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=9" />
 </head>
 <body>
   <header class="topbar">
@@ -17,6 +17,10 @@
         <h1>Open Bookshelf</h1>
         <div class="count" id="book-count" aria-live="polite">Loading…</div>
       </div>
+      <button id="search-books" type="button" class="reset-btn" aria-haspopup="dialog" aria-keyshortcuts="/" disabled>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        Search
+      </button>
       <nav class="view-tabs" id="view-tabs" role="tablist" aria-label="Bookshelf view">
         <button type="button" class="view-tab active" role="tab" aria-selected="true" data-view="year">By Year</button>
         <button type="button" class="view-tab" role="tab" aria-selected="false" data-view="themed">Themed Shelves</button>
@@ -58,6 +62,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=9" type="module"></script>
+  <script src="app.js?v=10" type="module"></script>
 </body>
 </html>

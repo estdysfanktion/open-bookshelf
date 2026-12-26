@@ -1,5 +1,7 @@
 import { pulledOut, pullOut, showShelves } from "./room.js?v=9";
 
+import { setupSearch } from "./search.js?v=2";
+
 const STATUS_ORDER = ["All", "Read", "Reading", "Want to Read", "On Hold"];
 
 const THEMED_SHELVES = ["Classics", "Fantasy", "Mystery", "Science Fiction", "History", "Poetry", "Memoir", "Other"].map((label) => ({
@@ -414,6 +416,7 @@ async function init() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     allBooks = data.books || [];
+    if (document.getElementById("search-books").disabled) setupSearch(allBooks, openModal);
     buildStatusPills();
     buildYearOptions();
     render();

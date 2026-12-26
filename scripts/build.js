@@ -4,7 +4,7 @@ import { importBooks } from "./import.js";
 const [file = "examples/goodreads.csv", source = "goodreads"] = process.argv.slice(2);
 const books = importBooks(readFileSync(file, "utf8"), source);
 mkdirSync("dist/data", { recursive: true });
-for (const name of ["index.html", "styles.css", "app.js", "room.js"]) {
+for (const name of ["index.html", "styles.css", "app.js", "room.js", "search.js"]) {
   copyFileSync("src/" + name, "dist/" + name);
 }
 for (const name of ["three.module.js", "three.core.js"]) {

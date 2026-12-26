@@ -7,7 +7,7 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 const server = createServer(async (req, res) => {
   const path = req.url.split("?")[0];
   const file = path === "/" ? "/index.html" : path;
-  if (req.headers.host !== "127.0.0.1:4173" || !/^\/(index\.html|styles\.css|app\.js|room\.js|three\.(module|core)\.js|data\/books\.json)$/.test(file)) {
+  if (req.headers.host !== "127.0.0.1:4173" || !/^\/(index\.html|styles\.css|app\.js|search\.js|room\.js|three\.(module|core)\.js|data\/books\.json)$/.test(file)) {
     return res.writeHead(404).end();
   }
   try {
