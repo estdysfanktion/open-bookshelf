@@ -6,10 +6,32 @@
  * Invisible buttons lie on top of the books, so mouse, touch, keyboard and screen readers work like on any page.
  */
 import {
-  BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, ConeGeometry, DirectionalLight, DoubleSide, Float32BufferAttribute, Group,
+  LatheGeometry, Vector2, Texture, PointLight, CylinderGeometry, MeshBasicMaterial, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group,
   HemisphereLight, Mesh, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, ShaderChunk,
   SphereGeometry, SRGBColorSpace, TubeGeometry, Vector3, WebGLRenderer,
 } from "./three.module.js";
+
+const lighting = document.getElementById("lighting");
+let night = true;
+try { night = localStorage.getItem("bookshelf-light") !== "sunrise"; } catch { /* Storage can be blocked inside embeds. */ }
+
+function setLighting() {
+  document.body.classList.toggle("night", night);
+  lighting.textContent = night ? "Night" : "Sunrise";
+  lighting.setAttribute("aria-label", night ? "Switch to sunrise" : "Switch to night");
+  document.querySelector('meta[name="theme-color"]').content = night ? "#000000" : "#f3e5d0";
+  if (!renderer) return;
+  sun.intensity = night ? 0 : 2.55;
+  sky.intensity = night ? .84 : .68;
+  ambient.color.set(night ? "#bbceff" : "#fff1ec");
+  ambient.intensity = night ? 1.12 : 1.55;
+  if (current) showShelves(current);
+}
+lighting.addEventListener("click", () => {
+  night = !night;
+  try { localStorage.setItem("bookshelf-light", night ? "night" : "sunrise"); } catch {}
+  setLighting();
+});
 
 const EYE = 1750; // Distance from the eye to the shelf front
 const DEPTH = 184; // How deep the shelves are
@@ -19,8 +41,8 @@ const POST = 24;
 const MARGIN = 140; // Extra picture above and below the screen, so fast scrolling shows no gap
 const SUN = new Vector3(0.44, -0.3, -0.85).normalize();
 const SKY = new Vector3(-0.2, -0.62, -0.76).normalize();
-const FRAME = "#dcd6cc";
-const WALL = "#d0d0d3";
+
+
 const LABEL_FONT = '"Cormorant Garamond", Georgia, serif';
 
 const root = document.getElementById("shelves-root");
@@ -45,11 +67,11 @@ float throughWindow(vec3 p) {
   float y = down - row * 1040.0;
   float across = q.x - q.y * 0.42 + row * 430.0 + 90.0;
   float x = mod(across, 900.0);
-  float light = (pane(x, 60.0, 385.0, 13.0) + pane(x, 425.0, 760.0, 13.0))
-    * (pane(y, 60.0, 440.0, 15.0) + pane(y, 482.0, 900.0, 15.0));
+  float light = (pane(x, 60.0, 385.0, 31.0) + pane(x, 425.0, 760.0, 31.0))
+    * (pane(y, 60.0, 440.0, 36.0) + pane(y, 482.0, 900.0, 36.0));
   float leaves = smoothNoise(vec2(across, down) / 74.0) * 0.65 + smoothNoise(vec2(across + down, down - across) / 31.0) * 0.35;
   float where = smoothstep(0.42, 0.72, smoothNoise(vec2(across, down) / 420.0 + 7.0));
-  return light * mix(1.0, smoothstep(0.36, 0.6, leaves), where * 0.9);
+  return (0.12 + light*.88) * mix(1.0, smoothstep(0.36, 0.6, leaves), where * 0.9);
 }
 `;
 
@@ -149,8 +171,23 @@ function bookShape(w, h, d, cloth) {
     [shadeA, shadeB, shadeB, shadeA].forEach((shade, j) => f.color.splice(at + j * 3, 3, shade, shade, shade));
   }
   const coverEnd = f.index.length;
-  f.add([[0, 0, -d], [0, 0, -bulge], [0, h, -bulge], [0, h, -d]], cloth);
-  f.add([[w, 0, -d], [0, 0, -d], [0, h, -d], [w, h, -d]], cloth);
+  // The rear jacket wraps round the spine. The two boards overhang the page block.
+  f.add([[0, 0, -d], [0, 0, -bulge], [0, h, -bulge], [0, h, -d]], new Color("#fff"));
+  const jacketEnd=f.index.length;
+  for (const [l,r] of [[0,board],[w-board,w]]) {
+    f.add([[r,0,-d],[l,0,-d],[l,h,-d],[r,h,-d]],edge);
+  }
+  for(const x of [board,w-board]){
+    const a=x===board?-d+3:-d,b=x===board?-d:-d+3;
+    f.add([[x,0,a],[x,0,b],[x,h,b],[x,h,a]],edge);
+  }
+  // Close the recess at the head and foot of the page block.
+  f.add([[board,h,-d],[board,h,-d+3],[w-board,h,-d+3],[w-board,h,-d]],edge);
+  f.add([[board,h,-d+3],[w-board,h,-d+3],[w-board,h-3.5,-d+3],[board,h-3.5,-d+3]],edge);
+  f.add([[board,0,-d+3],[w-board,0,-d+3],[w-board,2,-d+3],[board,2,-d+3]],edge);
+  const pagesEnd=f.index.length;
+  f.add([[w-board,2,-d+3],[board,2,-d+3],[board,h-3.5,-d+3],[w-board,h-3.5,-d+3]],PAPER);
+  const foreEnd=f.index.length;
   const [front, low] = [-bulge - 2.5, h - 3.5];
   f.add([[0, h, -bulge], [board, h, -bulge], [board, h, -d], [0, h, -d]], edge);
   f.add([[w - board, h, -bulge], [w, h, -bulge], [w, h, -d], [w - board, h, -d]], edge);
@@ -165,19 +202,22 @@ function bookShape(w, h, d, cloth) {
   const shape = f.build();
   shape.addGroup(0, spineEnd, 0);
   shape.addGroup(spineEnd, coverEnd - spineEnd, 1);
-  shape.addGroup(coverEnd, f.index.length - coverEnd, 2);
+  shape.addGroup(coverEnd,jacketEnd-coverEnd,3);
+  shape.addGroup(jacketEnd,pagesEnd-jacketEnd,2);
+  shape.addGroup(pagesEnd,foreEnd-pagesEnd,4);
+  shape.addGroup(foreEnd, f.index.length - foreEnd, 2);
   return shape;
 }
 
 /** The bookcase around the given compartments: recessed boxes and one front with openings. */
 function caseShapes(cubbies, width, height) {
   const [inside, frame] = [new Faces(), new Faces()];
-  const paint = new Color(FRAME);
+  const paint = new Color(night ? "#305452" : "#8ca9a2");
   const z = FRAME_Z;
   const lip = 2; // Slanted edge around each opening, which catches the light
   for (const { x, y, w, h, wall } of cubbies) {
     const [l, r, t, b, k] = [x, x + w, -y, -y - h, -DEPTH];
-    const color = new Color(wall ?? WALL);
+    const color = new Color(night ? "#65596a" : (wall ?? "#d4c0af"));
     const side = color.clone().lerp(paint, 0.25);
     const room = (px, py, pz) => [px - l, r - px, t - py, z - pz];
     const add = (corners, c) => inside.add(corners, c, corners.map((p) => room(...p)));
@@ -210,11 +250,11 @@ function caseShapes(cubbies, width, height) {
   return [inside.build(), frame.build()];
 }
 
-/** A small ginger cat asleep on the shelf, its tail hanging over the edge. */
+/** A sleeping cat and a paper lamp. Each lighting mode has its own reusable group. */
 function catShape() {
   const cat = new Group();
   const fur = litMaterial({ vertexColors: true, roughness: 0.85 });
-  const [ginger, stripe, cream] = ["#e08a3e", "#b9601f", "#f6e6cf"].map((c) => new Color(c));
+
   const part = (shape, colorAt, place) => {
     const p = shape.attributes.position;
     const color = [];
@@ -230,33 +270,130 @@ function catShape() {
     return mesh;
   };
   const blend = (a, b, t) => a.clone().lerp(b, Math.min(1, Math.max(0, t)));
-  const ball = () => new SphereGeometry(1, 48, 32);
-  // Body: stripes over the back, cream belly
-  part(ball(), (x, y) => y < -0.45 ? blend(ginger, cream, (-0.45 - y) * 6) : blend(ginger, stripe, (Math.sin(x * 15 + y * 1.5) - 0.55) * 3 * (y + 0.2)),
-    (m) => { m.scale.set(47, 25, 30); m.position.set(58, 23, -34); });
-  part(ball(), (x, y) => blend(ginger, stripe, (Math.sin(x * 9) - 0.55) * 3 * (y + 0.1)), (m) => { m.scale.set(27, 23, 25); m.position.set(84, 21, -27); });
-  // Head, resting on the paws
-  part(ball(), (x, y, z) => z > 0.45 && y < -0.02 && Math.abs(x) < 0.62 ? blend(ginger, cream, (z - 0.45) * 7)
-    : blend(ginger, stripe, (Math.sin(x * 13 + 1.6) - 0.35) * 5 * (y - 0.3)), (m) => { m.scale.set(21, 17.5, 18); m.position.set(20, 18, -14); m.rotation.z = 0.1; });
-  for (const side of [-1, 1]) {
-    part(new ConeGeometry(6.6, 12, 24), () => ginger, (m) => { m.position.set(20 + side * 12.5, 34 + side, -15); m.rotation.z = -side * 0.34; m.scale.z = 0.55; });
-    part(new ConeGeometry(4, 8, 20), () => new Color("#eeb09a"), (m) => { m.position.set(20 + side * 12.3, 33.2 + side, -12.4); m.rotation.z = -side * 0.34; m.scale.z = 0.5; });
-    part(ball(), () => cream, (m) => { m.scale.set(9, 5.5, 9); m.position.set(20 + side * 10, 5.2, 0); });
-    // Closed eyes: little smiling arcs
-    const eye = new CatmullRomCurve3([-1, -0.4, 0.4, 1].map((t) => new Vector3(20 + side * 7.4 + t * 3.4, 19.5 - (1 - t * t) * 1.7, 3.4 - Math.abs(side * 7.4 + t * 3.4) * 0.22)));
-    part(new TubeGeometry(eye, 14, 0.6, 8), () => new Color("#4a2c18"), () => {});
-    part(ball(), () => cream, (m) => { m.scale.set(4.8, 3.6, 3.4); m.position.set(20 + side * 3.6, 12.6, 2.6); });
+  const ball = () => new SphereGeometry(1, 112, 80);
+  const white=new Color('#fff9ec'), black=new Color('#201f25'), pink=new Color('#dd8e89');
+  const oval=(x,y,z,w,h,d,c,tilt=0)=>part(new SphereGeometry(1,48,32),typeof c==='function'?c:()=>c,m=>{
+    m.position.set(x,y,z);m.scale.set(w,h,d);m.rotation.z=tilt;
+  });
+  const line=(points,r,c)=>part(new TubeGeometry(new CatmullRomCurve3(points.map(p=>new Vector3(...p))),36,r,10),()=>c,()=>{});
+  // Cross sections follow the spine from the shoulders to the curled haunch.
+  function sculpt(shape,fn){
+    const p=shape.attributes.position;
+    for(let i=0;i<p.count;i++)p.setXYZ(i,...fn(p.getX(i),p.getY(i),p.getZ(i)));
+    shape.computeVertexNormals();return shape;
   }
-  part(ball(), () => new Color("#d4796f"), (m) => { m.scale.set(2, 1.4, 1.4); m.position.set(20, 15.4, 5.2); });
-  const tail = new CatmullRomCurve3([[96, 14, -26], [109, 9, -8], [111, 7, 12], [111, -6, 20], [113, -24, 19], [109, -40, 19], [112, -50, 20]].map((p) => new Vector3(...p)));
-  part(new TubeGeometry(tail, 60, 5.4, 16), (x, y, z, u) => u > 0.86 ? cream : blend(ginger, stripe, (Math.sin(u * 46) - 0.2) * 4), () => {});
-  part(ball(), () => cream, (m) => { m.scale.setScalar(5.4); m.position.set(112, -50, 20); });
+  const sq=x=>x*x;
+  const back=sculpt(new SphereGeometry(1,156,104),(x,y,z)=>{
+    const hip=Math.exp(-sq((x-.48)*2.65)), shoulder=Math.exp(-sq((x+.48)*3.2));
+    return [65+55*x,Math.max(.35,20+1.3*x+24*y+Math.max(0,y)*(12*hip+4*shoulder)), -32+10*x*x+(30+6*hip)*z];
+  });
+  part(back,(x,y,z)=>{
+    const edge=1.1*Math.sin(x*.48+y*.27)+.6*Math.cos(y*.9)+.44*Math.sin(z*1.78+x*1.3);
+    const patch=Math.max(1-sq((x-66+.32*(y-34))/14)-sq((y-39)/14),1-sq((x-105)/20)-sq((y-20+.22*(x-105))/20),1-sq((x-40)/9)-sq((y-48)/9));
+    return blend(white,black,(patch+.06*edge)*12);
+  },()=>{});
+  oval(86,10,-10,21,10,10,white,.13);
+
+  oval(28,6,-1,18,6,9,white,.02);
+  const head=new Group(),start=cat.children.length;
+  const skull=sculpt(ball(),(x,y,z)=>[x*(21.3-2.7*y),y*17.6,z*(18-y*1.6)]);
+  part(skull,(x,y,z)=>blend(white,black,Math.max(y-14+x*.75,y-16-x*.52)*1.3),()=>{});
+  for(const side of [-1,1]){
+    for(const inner of [false,true]){
+      const ear=sculpt(new SphereGeometry(1,48,36),(x,y,z)=>{
+        const h=(y+1)*.5;
+        return [side*(13+8*h)+x*(1.16-h*.84)*(inner?7:11),6+h*(inner?15:19),1+z*(inner?2:6)*(1-h*.64)+(inner?3.7:0)-h*2];
+      });
+      part(ear,()=>inner?pink:black,()=>{});
+    }
+    const ex=side*8.15;
+    line([[-4.3,.5],[-2,-.68],[0,-.96],[2,-.56],[4.3,.52]].map(([x,y])=>[ex+x,y-.8,18.42*Math.sqrt(1-((ex+x)/21.6)**2)]),.63,black);
+    oval(side*3.4,-6,16.9,5.1,3.8,3.4,white);
+    for(let i=0;i<3;i++)line([[side*6,-6.5-i*.8,19.5],[side*14,-6-i*2.15,20],[side*(23+i),-5-i*3.6,18]],.14,new Color('#967e70'));
+    line([[0,-5,20.6],[side*.4,-6.3,20.7],[side*2.5,-7.2,20.6],[side*3.6,-7.1,20.3]],.3,black);
+  }
+  oval(0,-4.7,20,1.9,1.16,.94,pink);
+  for(const child of cat.children.slice(start))head.add(child);
+  head.position.set(25,21,-3);head.rotation.z=-.23;head.rotation.y=.34;head.rotation.x=.14;cat.add(head);
+  // One paw reaches over the ledge, the other stays tucked under the chin.
+  const pawPath=new CatmullRomCurve3([[65,15,-26],[63,12,-10],[58,9,1],[49,8,9],[41,6.7,17],[36,2,23],[34,-3,25]].map(p=>new Vector3(...p)));
+  function limb(path,radius,paint){
+    const geometry=new TubeGeometry(path,100,1,32),p=geometry.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const u=geometry.attributes.uv.getX(i),center=path.getPointAt(u);
+      const v=new Vector3().fromBufferAttribute(p,i).sub(center).multiplyScalar(radius(u)).add(center);
+      p.setXYZ(i,v.x,v.y,v.z);
+    }
+    geometry.computeVertexNormals();
+    part(geometry,paint,()=>{});
+  }
+  limb(pawPath,u=>5.3+3.2*(1-ease((u-.24)*2)),()=>white);
+  oval(33,-5,25,6.1,6.2,5.5,white,-.25);
+  for(let i=-1;i<=1;i++)oval(32+i*3.25,-8.4-i*.64,26,2.52,2.98,3.8,white,-.25);
+  const tail=new CatmullRomCurve3([[96,20,-28],[105,16,-16],[111,12,-4],[114,9,11],[113,5,20],[111,-5,25],[109,-20,26],[103,-35,26],[92,-42,27],[80,-41,28],[72,-36,28]].map(p=>new Vector3(...p)));
+  limb(tail,u=>9.3-u*4.7,(x,y,z,u)=>blend(black,white,(u-.78)*38));
+  oval(72,-36,28,4.6,4.6,4.6,white);
+  const lantern = new Group();
+  lantern.position.set(-31,0,-38);cat.add(lantern);
+  const wire=new MeshStandardMaterial({color:'#24211e',roughness:.72});
+  const addLamp=(shape,mat)=>{const mesh=new Mesh(shape,mat);lantern.add(mesh);return mesh};
+  const frame=(points,r=.65)=>addLamp(new TubeGeometry(new CatmullRomCurve3(points.map(p=>new Vector3(...p))),32,r,8),wire);
+  const radius=35,tall=85,stand=28,skew=5,peak=.31;
+  for(let i=0;i<3;i++){
+    const a=2*Math.PI*i/3+.26,x=Math.sin(a),z=Math.cos(a);
+    frame([[radius*.79*x,.4,radius*.79*z],[radius*.67*x,stand*.5,radius*.67*z],[radius*.48*x,stand+5,radius*.48*z]],.72);
+    addLamp(new SphereGeometry(1.18,10,8),wire).position.set(radius*.79*x,1,radius*.79*z);
+  }
+  const profile=[[0,.38],[.025,.61],[.085,.84],[.18,.96],[peak,1],[.48,.96],[.67,.84],[.81,.68],[.91,.48],[.97,.28],[1,.13]];
+  const spline=new CatmullRomCurve3(profile.map(([y,r])=>new Vector3(r*radius,y*tall,0)));
+  const points=spline.getPoints(180).map(p=>new Vector2(p.x,p.y+stand));
+  const body=new LatheGeometry(points,100);
+  const pos=body.attributes.position,colors=[];
+  const paper=new Color(),warm=new Color(night?'#ffb96a':'#d5bb93'),center=new Color(night?'#fff5ce':'#fff6df');
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),z=pos.getZ(i),t=(pos.getY(i)-stand)/tall,angle=Math.atan2(x,z);
+    const seam=Math.pow(.5+.5*Math.cos(angle*8+.4),10);
+    const bend=1-.018*seam+.006*Math.cos(t*18+angle*3);
+    pos.setXYZ(i,x*bend+skew*t*t,pos.getY(i),z*bend);
+    paper.copy(warm).lerp(center,Math.exp(-((t-.42)**2)*7)*(.75+.23*Math.cos(angle)));
+    paper.multiplyScalar(1-.12*seam);
+    colors.push(paper.r,paper.g,paper.b);
+  }
+  body.setAttribute('color',new Float32BufferAttribute(colors,3));body.computeVertexNormals();
+  const rice=canvasTexture(300,180,4,p=>{
+    p.fillStyle='#fffcf6';p.fillRect(0,0,300,180);
+    let seed=67;const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+    for(let i=0;i<15000;i++){p.fillStyle='rgba(78,47,19,.085)';p.fillRect(rand()*300,rand()*180,.6+rand()*1.7,.3)}
+    for(let y=1;y<180;y+=4.2){p.fillStyle=night?'#d9b685':'#c6af8a';p.fillRect(0,y,300,.85)}
+  });
+  const mat=night?new MeshBasicMaterial({map:rice,vertexColors:true,side:DoubleSide}):new MeshStandardMaterial({map:rice,vertexColors:true,roughness:.98,side:DoubleSide});
+  addLamp(body,mat);
+  const apex=tall+stand;
+  frame([[skew-4,apex,0],[skew-3.5,apex+8,0],[skew,apex+10,0],[skew+3.5,apex+8,0],[skew+4,apex,0]],.54);
+  addLamp(new CylinderGeometry(4.7,4.7,1,24),wire).position.set(skew,apex,0);
+  if(night){
+    const glow=new PointLight('#ffad50',14000,470,1.87);glow.position.set(-40,95,45);cat.add(glow);
+    const soft=new PointLight('#ffaf62',6200,129,1.83);soft.position.set(1,54,49);cat.add(soft);
+    const pool=new PointLight('#ffa64c',1750,88,1.9);pool.position.set(-31,32,-32);cat.add(pool);
+    const bounce=new PointLight('#ff9944',23000,430,1.9);bounce.position.set(-25,78,-82);cat.add(bounce);
+  }
+
+  const contact=canvasTexture(96,48,2,p=>{
+    p.scale(2,1);const g=p.createRadialGradient(24,24,0,24,24,24);
+    g.addColorStop(0,'rgba(26,12,10,.64)');g.addColorStop(1,'rgba(26,12,10,0)');p.fillStyle=g;p.fillRect(0,0,48,48);
+  });
+  for(const [x,z,r,d] of [[63,-24,145,85],[-31,-36,84,59],[35,0,68,31]]){
+    const patch=new Mesh(new PlaneGeometry(r,d),new MeshBasicMaterial({map:contact,transparent:true,depthWrite:false}));
+    patch.rotation.x=-Math.PI/2;patch.position.set(x,.35,z);cat.add(patch);
+  }
+  cat.userData.head=head;
   return cat;
 }
 
 // ---------------------------------------------------------------- Pictures
 
-let renderer, scene, camera, sun, sky, caseMeshes = [], cat = null;
+const lampGroups = new Map();
+let renderer, scene, camera, sun, sky, ambient, caseMeshes = [], cat = null;
 let shelves = { cubbies: [], height: 0 };
 const cloth = litMaterial({ vertexColors: true, roughness: 0.8 }, "book");
 const roomPaint = litMaterial({ vertexColors: true, roughness: 0.95 }, "room");
@@ -301,11 +438,72 @@ function lettering(book, width, height, sideways) {
   });
 }
 
+/**
+ * Put a picture on a material once it has loaded. A cover is cropped to the shape of the book.
+ * A failed picture shows lettering, and is tried again after about 1, 2, 4, 8, 16 and 32 s and when the device is back online.
+ */
+function loadPicture(material, src, shape, missing, ready) {
+  const image = new Image();
+  let tries = 0;
+  let timer;
+  const retry = () => {
+    clearTimeout(timer);
+    removeEventListener("online", backOnline);
+    if (!material.gone) image.src = `${src}#${tries}`; // A new # forces a new try, but keeps the same browser cache entry
+  };
+  const backOnline = () => {
+    tries = 0;
+    retry();
+  };
+  image.onload = () => {
+    if (material.gone) return;
+    const texture = new Texture(image);
+    texture.colorSpace = SRGBColorSpace;
+    texture.anisotropy = 8;
+    if (shape) {
+      const wide = image.width / image.height / shape;
+      if (wide > 1) { texture.repeat.x = 1 / wide; texture.offset.x = (1 - 1 / wide) / 2; }
+      else { texture.repeat.y = wide; texture.offset.y = (1 - wide) / 2; }
+    }
+    show(texture);
+  };
+  image.onerror = () => {
+    if (material.gone) return;
+    if (!material.map) show(missing());
+    addEventListener("online", backOnline);
+    // The random part spreads the retries out
+    if (tries < 6) timer = setTimeout(retry, 1000 * 2 ** tries++ * (1 + Math.random() / 4));
+  };
+  const show = (texture) => {
+    material.map?.dispose(); // The lettering shown until now
+    texture.needsUpdate = true;
+    material.map = texture;
+    material.color.set("#fff");
+    ready();
+    material.needsUpdate = true;
+    redraw();
+  };
+  material.cancelLoad = () => {
+    clearTimeout(timer);
+    removeEventListener("online", backOnline);
+    image.onload = image.onerror = null;
+  };
+  image.src = src;
+}
+
 // ---------------------------------------------------------------- Books
 
 const ease = (t) => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
 
 /** One book on a shelf: its place, its button, and its 3D shape while it is near the screen. */
+const leafTexture=canvasTexture(80,240,3,pen=>{
+  pen.fillStyle='#fffaee';pen.fillRect(0,0,80,240);
+  for(let i=0;i<212;i++){
+    pen.fillStyle='rgba(87,58,27,'+(.045+.18*Math.sin(i*53)**2)+')';
+    pen.fillRect(i*80/212,0,.2,240);
+  }
+});
+const leaves=litMaterial({map:leafTexture,vertexColors:true,roughness:.92},"book");
 class ShelfBook {
   pull = 0; goal = 0; nudge = 0; nudgeGoal = 0; shift = 0;
   constructor(book, place) {
@@ -316,27 +514,79 @@ class ShelfBook {
     if (this.mesh) return;
     const { book, w, h, d } = this;
     const plain = new Color(book.spineColor);
-    this.spine = litMaterial({ roughness: 0.5, color: plain }, "book");
+    this.spine = litMaterial({ roughness: 0.78, color: plain }, "book");
     this.cover = litMaterial({ roughness: 0.42, color: plain, vertexColors: true }, "book");
-    this.mesh = new Mesh(bookShape(w, h, d, plain), [this.spine, this.cover, cloth]);
+    this.jacket=litMaterial({roughness:.6,color:plain},"book");
+    this.mesh = new Mesh(bookShape(w, h, d, plain), [this.spine, this.cover, cloth, this.jacket, leaves]);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     scene.add(this.mesh);
     this.pose();
-    this.spine.map = lettering(book, w, h, true);
-    this.spine.color.set("#fff");
-    if (this.faceOut) this.loadCover();
+    
+    const spineTitle = () => lettering(book,w,h,true);
+    const spineLoaded = () => {
+      if (book.spineTrim) {
+        const [left,right]=book.spineTrim;
+        this.spine.map.offset.x=left;
+        this.spine.map.repeat.x=1-left-right;
+      }
+      this.spine.emissiveMap = this.spine.map;
+      this.spine.emissive.setScalar(night ? .19 : .025);
+      this.wrapJacket();
+    };
+    if (book.spineImage) loadPicture(this.spine,book.spineImage,0,spineTitle,spineLoaded);
+    else {
+      this.spine.map = spineTitle();
+      this.spine.color.set("#fff");
+      spineLoaded();
+    }
+    // A neighbouring book can be shorter, tilted, or set farther back.
+    this.loadCover();
+  }
+  wrapJacket() {
+    const photo=this.cover.map?.image,spine=this.spine.map?.image;
+    if(!this.mesh||!photo?.width||!spine?.width)return;
+    this.jacket.map?.dispose();
+    const wrap=canvasTexture(this.d,this.h,1,ctx=>{
+      const w=this.d,h=this.h;
+      // Use the binding's edge for the colours of the wrap. Sample only the trim of the jacket.
+      ctx.drawImage(spine,spine.width*.045,0,spine.width*.04,spine.height,0,0,w,h);
+      ctx.save();
+      ctx.filter='blur(8px)';
+      ctx.drawImage(spine,spine.width*.046,0,spine.width*.073,spine.height,-5,-1,w+10,h+2);
+      ctx.restore();
+      ctx.globalAlpha=.27;
+      ctx.drawImage(photo,0,0,photo.width*.026,photo.height,0,0,w,h);
+      ctx.globalAlpha=1;
+      const shade=ctx.createLinearGradient(0,0,w,0);
+      for(const [t,o] of [[0,.22],[.79,.11],[.935,.02],[.951,.23],[.965,0],[1,.035]])shade.addColorStop(t,'rgba(22,12,6,'+o+')');
+      ctx.fillStyle=shade;ctx.fillRect(0,0,w,h);
+    });
+    this.jacket.map=wrap;this.jacket.color.set('#fff');this.jacket.needsUpdate=true;
+    this.jacket.emissiveMap=wrap;this.jacket.emissive.setScalar(night ? .13 : .028);
   }
   loadCover() {
     if (this.coverAsked || !this.mesh) return;
     this.coverAsked = true;
-    this.cover.map = lettering(this.book, this.d, this.h, false);
-    this.cover.color.set("#fff");
+    const fallback = () => lettering(this.book,this.d,this.h,false);
+    const ready = () => {
+      this.cover.emissiveMap = this.cover.map;
+      this.cover.emissive.setScalar(this.faceOut ? (night ? .22 : .05) : (night ? .17 : .04));
+      this.wrapJacket();
+    };
+    if (this.book.coverImage) loadPicture(this.cover,this.book.coverImage,this.d/this.h,fallback,ready);
+    else {
+      this.cover.map = fallback();
+      this.cover.color.set("#fff");
+      ready();
+    }
   }
   remove() {
     if (!this.mesh) return;
     scene.remove(this.mesh);
     this.mesh.geometry.dispose();
-    for (const material of [this.spine, this.cover]) {
+    for (const material of [this.spine, this.cover, this.jacket]) {
+      material.gone=true;
+      material.cancelLoad?.();
       material.map?.dispose();
       material.dispose();
     }
@@ -356,7 +606,7 @@ class ShelfBook {
     const out = ease(p / 0.55);
     const turn = ease((p - 0.25) / 0.75);
     position.set(this.x + this.shift * turn + this.nudge, this.y + 7 * turn, this.z + 150 * out - 62 * turn);
-    rotation.set(0.03 * turn, -1.38 * turn, this.lean * (1 - out));
+    rotation.set(0.03 * turn, this.yaw*(1-out)-1.38 * turn, this.lean * (1 - out));
   }
   /** Move a step towards where it should be. Returns whether it is still moving. */
   step(seconds) {
@@ -412,11 +662,18 @@ const chance = (text) => [...text].reduce((n, c) => (n * 31 + c.charCodeAt(0)) %
  * Divide the sections over the compartments.
  * A section has: label, books, and optionally note (small text on the right), wall color, single (use one compartment) and onOpen.
  */
+function depthOf(book) {
+  return Math.min(DEPTH-2, book.depth ?? Math.round(book.spineHeightPx * .67));
+}
+
 function layOut(sections, top) {
   const width = innerWidthOfPage();
   const columns = width < 700 ? 1 : width < 1080 ? 2 : width < 1750 ? 3 : 4;
   const inner = (width - POST * (columns + 1)) / columns;
-  const height = 300;
+  // Scale the entire six-compartment example together at narrower desktop widths.
+  const arranged = columns === 3 && sections[0]?.arranged;
+  const scale = arranged ? Math.min(1, (inner-38)/436) : 1;
+  const height = Math.round(320*scale);
   const cubbies = [];
   let catPlaced = false;
   const open = (section, first) => {
@@ -429,33 +686,50 @@ function layOut(sections, top) {
     return cubby;
   };
   for (const section of sections) {
-    let queue = [...section.books];
+    let queue = scale===1 ? [...section.books] : section.books.map(book => ({
+      ...book, spineWidthPx: Math.floor(book.spineWidthPx*scale),
+      spineHeightPx: Math.round(book.spineHeightPx*scale), depth: Math.floor(depthOf(book)*scale),
+    }));
     let count = 0;
     do {
       const cubby = open(section, count === 0);
-      const wantsCat = !catPlaced && (cubbies.length === Math.min(2, columns) || queue.length < 5);
+      const wantsCat = inner >= 230 && !catPlaced && (cubbies.length === Math.min(2, columns) || queue.length < 5);
       const pad = 9;
-      let room = inner - pad * 2 - (wantsCat ? 128 : 0);
-      if (wantsCat) { cubby.cat = true; catPlaced = true; }
+      const decor = wantsCat ? Math.min(226*scale, inner - pad * 2 - Math.max(50, (queue[0]?.spineWidthPx ?? 0)+1)) : 0;
+      let room = inner - pad * 2 - decor;
+      if (wantsCat) { cubby.cat = true; cubby.scale=decor/200; catPlaced = true; }
       let x = cubby.x + pad;
       const floor = -(cubby.y + height);
       // Now and then one book faces forward
       let facing = null;
-      if (queue.length > 3 && (count % 2 === 0) && !wantsCat && inner > 330) facing = queue[0];
-      const facingAt = facing ? Math.floor(chance(facing.id + count) * 3) : -1; // Left, middle or right
-      const facingWidth = facing ? Math.round(facing.spineHeightPx * 0.67) + 12 : 0;
+      
+      if (!wantsCat && (arranged || inner > 330) && queue.length > 3) {
+        if (arranged) facing = queue[0].displayPosition == null ? null : queue[0];
+        else if (count % 2 === 0) facing = queue.slice(0, 8).find(b => b.displayPosition != null) ?? queue.slice(0,8).find(b => b.coverImage) ?? queue[0];
+      }
+      const facingAt = facing ? (facing.displayPosition ?? Math.floor(chance(facing.title + count) * 3)) : -1;
+      const facingWidth = facing ? depthOf(facing) + 12 : 0;
       if (facing) { queue = queue.filter((b) => b !== facing); room -= facingWidth; }
       const row = [];
       let used = 0;
-      while (queue.length && used + queue[0].spineWidthPx + 1 <= room) {
+      const currentGroup=facing?.group??queue[0]?.group;
+      while (queue.length && (!arranged || queue[0].group===currentGroup) && used + queue[0].spineWidthPx + 1 <= room) {
         used += queue[0].spineWidthPx + 1;
         row.push(queue.shift());
       }
       if (!row.length && queue.length && !facing) row.push(queue.shift()); // Never get stuck
+      // Share a short tail between shelves instead of stranding the last book.
+      if(!arranged && !section.single && queue.length > 0 && queue.length < 4) {
+        while(queue.length<4 && row.length>3) {
+          const last=row.pop();
+          used-=last.spineWidthPx+1;
+          queue.unshift(last);
+        }
+      }
       const place = (book, more) => {
         const item = new ShelfBook(book, {
-          x, y: floor, w: book.spineWidthPx, h: book.spineHeightPx, d: Math.round(book.spineHeightPx * 0.67),
-          z: -Math.round(chance(book.id) * 7), lean: 0, faceOut: false, ...more,
+          x, y: floor, w: book.spineWidthPx, h: book.spineHeightPx, d: depthOf(book),
+          z: -Math.min(DEPTH-depthOf(book)-1,Math.round(2+chance(book.title)*10)), yaw:0, lean: 0, faceOut: false, ...more,
         });
         const last = cubby.items.at(-1);
         if (last) { last.after = item; item.before = last; }
@@ -472,11 +746,20 @@ function layOut(sections, top) {
       row.forEach((book, i) => {
         if (facing && i === slot) placeFacing();
         const before = cubby.items.at(-1);
-        // With room to spare, the last book leans against its neighbor
-        if (i === row.length - 1 && spare > 55 && before && !before.faceOut && slot !== row.length && book.spineWidthPx < 50) {
-          const lean = 0.11 + chance(book.id) * 0.07;
-          x += 1 + Math.min(before.h, book.spineHeightPx * Math.cos(lean)) * Math.tan(lean);
-          place(book, { lean });
+        const end=i===row.length-1 && slot!==row.length;
+        if(end && before && !before.faceOut && spare>12 && !wantsCat){
+          // Pivot on the lower corner until the spine touches the shorter of the two books.
+          const h=book.spineHeightPx;
+          const inset=Math.min(spare*.83,33);
+          const lean=Math.max(Math.asin(inset/h),Math.atan(inset/before.h)) || 0;
+          const contact=Math.min(h*Math.sin(lean),before.h*Math.tan(lean));
+          x+=contact-1;
+          place(book,{lean});
+          return;
+        }
+        if(end && wantsCat && spare > 1){
+          const yaw=-Math.asin(Math.min(16,spare*.76)/depthOf(book));
+          place(book,{yaw,z:-2});
           return;
         }
         place(book);
@@ -500,7 +783,8 @@ const purr = {
     this.time += seconds;
     const done = this.time > 2.2;
     const fade = done ? 0 : Math.sin((this.time / 2.2) * Math.PI);
-    cat.scale.set(1 - 0.012 * fade * Math.sin(this.time * 26), 1 + 0.035 * fade * Math.sin(this.time * 26), 1);
+    const pulse = fade * Math.sin(this.time * 26);
+    cat.userData.head.rotation.z = -.23 + pulse * .035;
     return !done;
   },
 };
@@ -531,10 +815,14 @@ export function showShelves(sections) {
       });
       button.style.setProperty("--cover", `${item.d + 10}px`);
       if (!renderer) {
+        const image=item.faceOut?item.book.coverImage:item.book.spineImage;
+        if(image) button.style.background = `url("${image}") center / 100% 100% ${item.book.spineColor}`;
+        else {
         button.style.background = item.book.spineColor;
         button.style.color = item.book.textColor;
         button.style.writingMode = "vertical-rl";
         button.textContent = item.book.title;
+        }
       }
       item.button = button;
       button.shelfItem = item;
@@ -556,7 +844,7 @@ export function showShelves(sections) {
     button.type = "button";
     button.className = "book-slot";
     button.setAttribute("aria-label", "Sleeping cat");
-    Object.assign(button.style, { left: `${home.x + home.w - 126}px`, top: `${home.y + home.h - 48 - top}px`, width: "118px", height: "48px" });
+    Object.assign(button.style, { left: `${home.x + home.w - 138*home.scale}px`, top: `${home.y + home.h - 58*home.scale - top}px`, width: `${121*home.scale}px`, height: `${58*home.scale}px` });
     button.addEventListener("click", () => {
       if (calm.matches) return;
       purr.time = 0;
@@ -572,16 +860,22 @@ export function showShelves(sections) {
   const [inside, frame] = caseShapes(shelves.cubbies, innerWidthOfPage(), shelves.height);
   caseMeshes = [new Mesh(inside, roomPaint), new Mesh(frame, framePaint)];
   for (const mesh of caseMeshes) { mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh); }
-  cat ??= catShape();
-  scene.remove(cat);
-  if (home) { cat.position.set(home.x + home.w - 126, -home.y - home.h, -4); scene.add(cat); }
+  if (cat) scene.remove(cat);
+  if (home) {
+    if (!lampGroups.has(night)) lampGroups.set(night,catShape());
+    cat=lampGroups.get(night);
+    cat.userData.head.rotation.z=-.23;
+    cat.scale.setScalar(home.scale);
+    cat.position.set(home.x+home.w-138*home.scale,-home.y-home.h,-4);
+    scene.add(cat);
+  }
   redraw();
 }
 
 /** The name on the front edge of a shelf, printed on the wood so that light and shadow fall on it. */
 function labelMesh({ section, first, left, cat: tail, x, y, w, h }) {
   const texture = canvasTexture(w, BEAM, 3, (pen) => {
-    pen.fillStyle = "#37322d";
+    pen.fillStyle = night?"#fff0cc":"#37322d";
     pen.textBaseline = "middle";
     pen.textAlign = "center";
     if ("letterSpacing" in pen) pen.letterSpacing = "1.6px";
@@ -598,12 +892,13 @@ function labelMesh({ section, first, left, cat: tail, x, y, w, h }) {
     let at = (w - wide) / 2;
     [...text].forEach((c, i) => { pen.font = fontFor(i); pen.fillText(c, at, BEAM / 2 + 6); at += pen.measureText(c).width; });
     const note = section.single ? (left ? `+${left}` : "") : first && !tail ? section.note ?? "" : ""; // The tail would hang over it
-    pen.font = `500 13px ${LABEL_FONT}`;
-    pen.globalAlpha = 0.85;
+    pen.font = `600 14px ${LABEL_FONT}`;
+    pen.globalAlpha = 1;
     pen.textAlign = "right";
     pen.fillText(note, w - 6, BEAM / 2 + 5);
   });
   const mesh = new Mesh(new PlaneGeometry(w, BEAM), litMaterial({ map: texture, transparent: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }));
+  if(night){mesh.material.emissiveMap=texture;mesh.material.emissive.setScalar(.42)}
   mesh.position.set(x + w / 2, -y - h - BEAM / 2, FRAME_Z + 0.2);
   mesh.receiveShadow = true;
   return mesh;
@@ -712,8 +1007,8 @@ function start() {
   scene = new Scene();
   camera = new PerspectiveCamera(30, 1, 400, 2600);
   const small = Math.min(screen.width, screen.height) < 700;
-  sun = new DirectionalLight("#fff1dd", 2.5);
-  sky = new DirectionalLight("#e4e9f4", 0.8);
+  sun = new DirectionalLight("#ffce8b", 0);
+  sky = new DirectionalLight("#a6c2ff", 0);
   for (const [light, blur] of [[sun, 5], [sky, 26]]) {
     light.castShadow = true;
     light.shadow.mapSize.setScalar(light === sky ? 2048 : small ? 3072 : 4096);
@@ -722,7 +1017,8 @@ function start() {
     light.shadow.normalBias = 1.2;
     scene.add(light, light.target);
   }
-  scene.add(new HemisphereLight("#e3e7f0", "#d3cabf", 1.75));
+  ambient = new HemisphereLight("#fff1ec", "#d3cabf");
+  scene.add(ambient);
   addEventListener("scroll", redraw, { passive: true });
   // Phones may drop the picture while the page is in the background
   renderer.domElement.addEventListener("webglcontextrestored", redraw);
@@ -740,3 +1036,5 @@ new ResizeObserver(() => {
 addEventListener("resize", redraw);
 
 start();
+
+setLighting();

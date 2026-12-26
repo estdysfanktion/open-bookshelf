@@ -1,8 +1,13 @@
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { importBooks } from "./import.js";
 
-const [file = "examples/goodreads.csv", source = "goodreads"] = process.argv.slice(2);
-const books = importBooks(readFileSync(file, "utf8"), source);
+const [file, source = "goodreads"] = process.argv.slice(2);
+const books = file
+  ? importBooks(readFileSync(file, "utf8"), source)
+  : JSON.parse(readFileSync("examples/demo/books.json", "utf8")).books;
+// Your own shelf should not carry leftover demo artwork
+rmSync("dist/demo", { recursive: true, force: true });
+if (!file) cpSync("examples/demo", "dist/demo", { recursive: true, filter: path => !path.endsWith(".json") });
 mkdirSync("dist/data", { recursive: true });
 for (const name of ["index.html", "styles.css", "app.js", "room.js", "search.js"]) {
   copyFileSync("src/" + name, "dist/" + name);

@@ -511,3 +511,49 @@ body:has(.library-search[open]) { overflow: hidden; }
   #search-books { padding-inline: 8px; font-size: 14px; }
   .view-tabs { flex-basis: 100%; justify-content: center; }
 }
+
+/* The palette also applies to the book details and the non-WebGL fallback. */
+#lighting {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  background: none;
+  border: 0;
+  color: var(--text);
+  font: 16px var(--font-serif);
+  cursor: pointer;
+}
+#lighting::before { content: "☼"; font-size: 19px; }
+.night #lighting::before { content: "☾"; }
+body.night {
+  color-scheme: dark;
+  --text: #fff;
+  --muted: #d3d6dc;
+  --room-bg: #000;
+  --surface: #121b21;
+  --surface-elev: #29373f;
+  --control-bg: #14191f;
+  --control-fg: #fff;
+  --active-bg: #ffe2ae;
+  --active-fg: #211d18;
+  --border: #ffffff25;
+  --border-strong: #ffffff44;
+  --ledge-ink: #fff0cc;
+}
+body:not(.night) { --room-bg: #f3e5d0; }
+body:not(.night) .view-tabs { background: #f5ebd6b8; border-color: #39312240; }
+body:not(.night) :is(.view-tab,.count) { color: #26211f; }
+.night .view-tabs { background: #0b141a8f; border-color: #ffffff30; }
+.night .view-tab { color: #fff; }
+.night .view-tab.active { background: #f8efdd; color: #1c2528; box-shadow: none; }
+.night .count { color: #f5ebd9; }
+@media (max-width: 680px) {
+  .view-tabs { justify-content: center; flex-basis: 100%; }
+  .topbar-main { gap: 8px; }
+  .title-block { flex: 1; min-width: 0; }
+  .view-tab { letter-spacing: .05em; padding-inline: 9px; }
+  #lighting { font-size: 14px; }
+  .controls, .secondary-filters { flex-wrap: wrap; }
+  .secondary-filters select { max-width: 100%; }
+}

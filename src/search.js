@@ -63,7 +63,9 @@ export function setupSearch(books, openDetails) {
     preview.querySelector("p").textContent = book.author;
     preview.querySelector("small").textContent = [book.status, book.yearCompleted,
       book.pageCount && book.pageCount + " pages", book.rating].filter(Boolean).join(" · ");
-    cover.textContent = book.title;
+    cover.textContent = book.coverImage ? "" : book.title;
+    cover.style.backgroundImage = book.coverImage ? `url("${book.coverImage}")` : "none";
+    cover.style.backgroundSize = "cover";
     cover.style.backgroundColor = book.spineColor;
   }
 
@@ -134,7 +136,11 @@ export function setupSearch(books, openDetails) {
   };
   input.onkeydown = event => {
     if (event.isComposing || !selected) return;
-    if (event.key === "Enter") details();
+    if (event.key === "Enter") {
+      event.preventDefault();
+      details();
+      return;
+    }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
     const next = matches.indexOf(selected) + (event.key === "ArrowDown" ? 1 : -1);

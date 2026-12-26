@@ -1,6 +1,6 @@
-import { pulledOut, pullOut, showShelves } from "./room.js?v=9";
+import { pulledOut, pullOut, showShelves } from "./room.js?v=15";
 
-import { setupSearch } from "./search.js?v=2";
+import { setupSearch } from "./search.js?v=3";
 
 const STATUS_ORDER = ["All", "Read", "Reading", "Want to Read", "On Hold"];
 
@@ -130,6 +130,12 @@ function openModal(book) {
   card.style.color = book.textColor;
   card.textContent = book.title;
   modalCoverWrap.replaceChildren(card);
+  if (book.coverImage) {
+    const image = new Image();
+    image.alt = book.title;
+    image.onload = () => { if (card.isConnected) card.replaceWith(image); };
+    image.src = book.coverImage;
+  }
   const theme = THEME_BY_ID.get(book.shelf);
   const rows = [
     ["Type", book.type],
@@ -259,6 +265,9 @@ function render() {
   countEl.textContent = `${shown.length} / ${allBooks.length} books`;
 
   const sections = state.view === "themed" ? themeSections(shown) : yearSections(shown);
+  if (!isFiltered && state.view === "year" && allBooks[0]?.displayPosition != null) {
+    for (const section of sections) section.arranged = true;
+  }
   renderThemeBar();
   emptyNote.hidden = shown.length > 0;
   showShelves(sections);
@@ -416,6 +425,9 @@ async function init() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     allBooks = data.books || [];
+    for (const book of allBooks) {
+      if (book.pageCount > 0) book.spineWidthPx = Math.max(10, Math.min(96, Math.round(4 + .073 * book.pageCount)));
+    }
     if (document.getElementById("search-books").disabled) setupSearch(allBooks, openModal);
     buildStatusPills();
     buildYearOptions();

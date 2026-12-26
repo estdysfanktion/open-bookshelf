@@ -2,11 +2,11 @@
 
 Turn a Goodreads or Notion export into a 3D bookshelf. Pull out a book to see its cover, click for details, or browse by year, reading status and genre. On a phone, tap once to pull a book out and again for details.
 
-![Sample bookshelf showing fictional books and a sleeping ginger cat](preview.png)
+![Sample shelf with a paper lamp and a sleeping black-and-white cat](preview.png)
 
-**You control where it lives.** Run it on your own computer or upload the finished site to your own hosting account. There is no shared service, sign-in, tracking, browser storage or automatic sync. Covers and spines are drawn locally from the titles and authors.
+**You control where it lives.** Run it on your own computer or upload the finished site to your own hosting account. There is no shared service, sign-in, tracking or automatic sync. The lighting switch saves your choice of Night or Sunrise in this browser. The demo uses 48 books with sample reading statuses and dates. Your CSV imports use locally drawn lettering and never send book titles to an artwork service.
 
-## Try it with fictional books
+## Try the sample shelf
 
 Install [Node.js 22 or newer](https://nodejs.org/) and [Git](https://git-scm.com/downloads). Open a terminal and run these commands one at a time.
 
@@ -84,7 +84,7 @@ Upload only the finished site. Never upload the original CSV or the whole projec
 
 ## Development
 
-Run `npm test` to check the importers. Edit the viewer in `src/` and restart to rebuild. Generated files, CSV exports outside the two sample paths and ZIP archives are ignored by Git. Keep the examples fictional and use made-up data in bug reports.
+Run `npm test` to check the importers. Edit the viewer in `src/` and restart to rebuild. Generated files, CSV exports outside the two sample paths and ZIP archives are ignored by Git. Use made-up data in bug reports. The sample book artwork in `examples/demo` and the screenshot belong to their respective rights holders and are excluded from the code license.
 
 ## Credits
 
