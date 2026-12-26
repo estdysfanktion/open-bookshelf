@@ -61,6 +61,36 @@ Only `Name` or `Title` is required. Rename columns in a copy of the CSV to match
 
 For both sources, recognized genres are classics, fantasy, mystery, science-fiction, history, poetry and memoir. The first match wins. Other labels are discarded. Unknown reading statuses become Want to Read. Missing status with a finish year counts as Read.
 
+## How I made mine
+
+This is my take on an idea I saw on X (see [Credits](#credits)). It's one way to do it, so treat it as a starting point and change whatever you like.
+
+The artwork in the demo took more work than the code might suggest.
+
+- **Front covers** came from public sources, mostly Open Library, Apple Books, Amazon and Google Books.
+- **33 of the 48 spines** are photos of real books found online, cropped and straightened one by one.
+- **The other 15 spines** were designed with AI because I couldn't find a usable photo. For most of them it looked at the front cover and picked matching fonts, colors and details, and a script drew the result. They won't match the printed books.
+- **The code** was written with AI coding agents too.
+
+Good spine photos are hard to find, so expect gaps. **Your own import won't look like the demo straight away.** It starts with plain colored spines and drawn lettering.
+
+### Setting up your own
+
+1. Import your CSV first and see if you like the plain version.
+2. Pick a few favorites and add real artwork to those. Front covers make the biggest difference and are the easiest to find. [Open Library](https://openlibrary.org/dev/docs/api/covers) is a good place to start.
+3. For spines, photograph your own books straight on in even light and crop to the edges.
+
+To add artwork, build your shelf, put the pictures in a folder such as `dist/art` and add their paths to that book in `dist/data/books.json`.
+
+```json
+"coverImage": "art/dune-cover.jpg",
+"spineImage": "art/dune-spine.jpg"
+```
+
+The pictures show up once `dist` is on your website. The viewer started by `npm start` only serves the demo's pictures. Building again replaces `books.json`, so keep a copy of your edits. If you use an AI coding agent, this is a good job to hand over.
+
+Covers belong to their publishers and artists. Check that you're comfortable with that before putting them on a public site.
+
 ## Choose where to keep it
 
 **Only on your computer** • Use the start command above. It listens only on your computer. Each run replaces the shelf in `dist/`. Running `npm start` without a file restores the demo. Your original CSV stays untouched.
