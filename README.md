@@ -118,7 +118,7 @@ Run `npm test` to check the importers. Edit the viewer in `src/` and restart to 
 
 ## Credits
 
-[This post by @numenorrean on X](https://x.com/numenorrean/status/2136405428468932627) inspired Open Bookshelf. Digital shelves have a long history. [Delicious Monster’s Delicious Library](https://www.wired.com/2004/10/swiss-cheese-pl/) was showing collections on virtual shelves in 2004. The origin of the recent social media trend is unclear.
+[This post by @numenorrean on X](https://x.com/numenorrean/status/2136405428468932627) inspired Open Bookshelf. Digital shelves have a long history. [Delicious Monster’s Delicious Library](https://www.wired.com/2004/10/swiss-cheese-pl/) was showing collections on virtual shelves in 2004.
 
 Built with [Three.js](https://threejs.org/) and [CSV Parse](https://csv.js.org/parse/). The build includes the Three.js license.
 
