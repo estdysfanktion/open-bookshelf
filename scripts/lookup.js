@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
+import sharp from "sharp";
 
 // Kept outside dist so rebuilding is quick and does not ask Open Library again
 export const cache = "cache/";
@@ -59,15 +60,20 @@ export function genreOf(subjects) {
 
 export const chunks = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
-/** Run a few jobs at once. Returns how many failed. */
-export async function runAll(items, limit, job) {
+/** Run a few jobs at once and show how far they are. Returns how many failed. */
+export async function runAll(items, limit, job, label) {
   const queue = [...items];
+  const total = queue.length;
   let failed = 0;
+  let done = 0;
   await Promise.all(Array.from({ length: limit }, async () => {
     while (queue.length) {
       try { await job(queue.shift()); } catch { failed++; }
+      done++;
+      if (process.stdout.isTTY) process.stdout.write(`\r${label}: ${done} of ${total}`);
     }
   }));
+  if (total) console.log(process.stdout.isTTY ? "" : `${label}: ${total}`);
   return failed;
 }
 
@@ -78,6 +84,30 @@ async function search(q) {
   const response = await fetch("https://openlibrary.org/search.json?" + params, { headers, signal: AbortSignal.timeout(60_000) });
   if (!response.ok) throw Error("Open Library answered " + response.status);
   return (await response.json()).docs;
+}
+
+/**
+ * Download covers that are not in the cache yet. Takes [file name, address] pairs and returns how many failed.
+ * Covers that do not exist are remembered, so the next build does not ask again.
+ */
+export async function saveCovers(covers, label) {
+  const file = cache + "no-cover.json";
+  const gone = new Set(existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : []);
+  const failed = await runAll([...covers].filter(([name]) => !gone.has(name) && !existsSync(cache + name)), 5, async ([name, url]) => {
+    const response = await fetch(url, { headers, signal: AbortSignal.timeout(60_000) });
+    if (!response.ok && response.status !== 404) throw Error("No cover");
+    const picture = response.ok && Buffer.from(await response.arrayBuffer());
+    if (picture && await isCover(picture)) writeFileSync(cache + name, picture);
+    else gone.add(name);
+  }, label);
+  writeFileSync(file, JSON.stringify([...gone]));
+  return failed;
+}
+
+/** Open Library also holds tiny "No image available" pictures. */
+export async function isCover(picture) {
+  const { width, height } = await sharp(picture).metadata();
+  return width >= 80 && height >= 100;
 }
 
 /**
@@ -99,7 +129,7 @@ export async function lookUp(books) {
     } finally {
       await sleep(3000);
     }
-  });
+  }, "Searches of up to 50 books");
 
   const fresh = books.filter(book => !known[keyOf(book)]).length;
   if (fresh) console.log("Asking Open Library about " + fresh + " new books. The first run can take a few minutes.");
@@ -126,11 +156,7 @@ export async function lookUp(books) {
     });
 
   const covers = new Set(books.map(book => known[keyOf(book)]?.cover).filter(id => id > 0));
-  failed += await runAll([...covers].filter(id => !existsSync(cache + id + ".jpg")), 6, async id => {
-    const response = await fetch(`https://covers.openlibrary.org/b/id/${id}-L.jpg?default=false`, { headers, signal: AbortSignal.timeout(60_000) });
-    if (!response.ok) throw Error("No cover");
-    writeFileSync(cache + id + ".jpg", Buffer.from(await response.arrayBuffer()));
-  });
+  failed += await saveCovers([...covers].map(id => [id + ".jpg", `https://covers.openlibrary.org/b/id/${id}-L.jpg?default=false`]), "Covers");
 
   for (const book of books) {
     const { cover, subjects = [] } = known[keyOf(book)] ?? {};

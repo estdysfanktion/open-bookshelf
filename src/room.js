@@ -5,6 +5,7 @@
  * The picture covers only the visible part of the page and is redrawn when something moves, never while idle.
  * Invisible buttons lie on top of the books, so mouse, touch, keyboard and screen readers work like on any page.
  */
+import { drawSpine, spineParts } from "./spine.js?v=19";
 import {
   LatheGeometry, Vector2, Texture, PointLight, CylinderGeometry, MeshBasicMaterial, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group,
   HemisphereLight, Mesh, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, ShaderChunk,
@@ -572,7 +573,17 @@ class ShelfBook {
       this.wrapJacket();
     };
     if (book.spineImage) loadPicture(this.spine,book.spineImage,0,spineTitle,spineLoaded);
-    else {
+    else if (book.spine) {
+      const material = this.spine;
+      spineParts(book).then(cover => {
+        if (material.gone) return;
+        material.map = canvasTexture(w, h, 4, pen => drawSpine(pen, book, cover, w, h));
+        material.color.set("#fff");
+        material.needsUpdate = true;
+        spineLoaded();
+        redraw();
+      });
+    } else {
       this.spine.map = spineTitle();
       this.spine.color.set("#fff");
       spineLoaded();
@@ -942,11 +953,12 @@ function labelMesh({ section, first, left, cat: tail, x, y, w, h }) {
     pen.textBaseline = "alphabetic";
     let at = (w - wide) / 2;
     [...text].forEach((c, i) => { pen.font = fontFor(i); pen.fillText(c, at, BEAM / 2 + 6); at += pen.measureText(c).width; });
-    const note = section.single ? (left ? `+${left}` : "") : first && !tail ? section.note ?? "" : ""; // The tail would hang over it
+    const note = section.single ? (left ? `+${left}` : "") : first ? section.note ?? "" : "";
     pen.font = `600 14px ${LABEL_FONT}`;
     pen.globalAlpha = 1;
-    pen.textAlign = "right";
-    pen.fillText(note, w - 6, BEAM / 2 + 5);
+    // The cat sleeps on the right and its tail hangs over that end
+    pen.textAlign = tail ? "left" : "right";
+    pen.fillText(note, tail ? 6 : w - 6, BEAM / 2 + 5);
   });
   const mesh = new Mesh(new PlaneGeometry(w, BEAM), litMaterial({ map: texture, transparent: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }));
   if(night){mesh.material.emissiveMap=texture;mesh.material.emissive.setScalar(.42)}

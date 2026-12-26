@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
-import { cache, chunks, headers, plain, runAll } from "./lookup.js";
+import { cache, chunks, headers, plain, runAll, saveCovers } from "./lookup.js";
 
 const asian = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}\p{Script=Hangul}]/u;
 
@@ -33,12 +33,12 @@ export function parseTitle(title) {
 const query = `media(type: MANGA, isAdult: false, search: `;
 const fields = `{ id title { english romaji native } synonyms genres popularity coverImage { extraLarge } staff(perPage: 6) { nodes { name { full native } } } }`;
 
-async function getJson(url, options) {
+async function getJson(url, options, tries = 4) {
   const response = await fetch(url, { headers, signal: AbortSignal.timeout(30_000), ...options });
-  if (response.status === 429) {
+  if (response.status === 429 && tries > 1) {
     // Too fast. Wait as long as the site asks, then try again.
     await sleep(1000 * (Number(response.headers.get("retry-after")) || 30) + 1000);
-    return getJson(url, options);
+    return getJson(url, options, tries - 1);
   }
   if (!response.ok) throw Error(url + " answered " + response.status);
   return response.json();
@@ -112,14 +112,14 @@ export async function lookUpManga(books) {
       });
       save();
       await sleep(2100); // AniList allows 30 requests per minute
-    });
+    }, "Manga names");
   }
   for (const name of series.keys()) if (!failed) known[name] ??= {};
 
   failed += await runAll([...series.keys()].filter(name => known[name]?.id && !known[name].volumes), 3, async name => {
     known[name].volumes = await volumeCovers(known[name]);
     save();
-  });
+  }, "Manga volumes");
   save();
 
   const downloads = new Map();
@@ -135,11 +135,7 @@ export async function lookUpManga(books) {
       downloads.set(item.file, url);
     }
   }
-  failed += await runAll([...downloads].filter(([name]) => !existsSync(cache + name)), 4, async ([name, url]) => {
-    const response = await fetch(url, { headers, signal: AbortSignal.timeout(30_000) });
-    if (!response.ok) throw Error("No cover");
-    writeFileSync(cache + name, Buffer.from(await response.arrayBuffer()));
-  });
+  failed += await saveCovers(downloads, "Manga covers");
 
   for (const { book, series, volume, names, file } of wanted) {
     const found = known[series] ?? {};
