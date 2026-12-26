@@ -2,9 +2,9 @@ import { pulledOut, pullOut, showShelves } from "./room.js?v=16";
 
 import { setupSearch } from "./search.js?v=3";
 
-const STATUS_ORDER = ["All", "Read", "Reading", "Want to Read", "On Hold"];
+const STATUS_ORDER = ["All", "Read", "Reading", "Want to Read", "On Hold", "Did Not Finish"];
 
-const THEMED_SHELVES = ["Classics", "Fantasy", "Mystery", "Science Fiction", "History", "Poetry", "Memoir", "Other"].map((label) => ({
+const THEMED_SHELVES = ["Classics", "Fantasy", "Mystery", "Science Fiction", "History", "Poetry", "Memoir", "Romance", "Horror", "Comics", "Fiction", "Other"].map((label) => ({
   label, id: label.toLowerCase().replaceAll(" ", "-"), wall: "#a6a198",
 }));
 const THEME_BY_ID = new Map(THEMED_SHELVES.map((t) => [t.id, t]));
@@ -86,6 +86,7 @@ function buildStatusPills() {
   }
   statusWrap.innerHTML = "";
   for (const st of STATUS_ORDER) {
+    if (st !== "All" && !counts[st]) continue;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "pill" + (state.status === st ? " active" : "");
@@ -162,12 +163,12 @@ function closeModal() {
   modalBackdrop.hidden = true;
 }
 
-/** Order books inside a themed shelf: Reading first, then Read, then On Hold, then Want to Read. */
+/** Order books inside a themed shelf: Reading first, then Read, then On Hold, then Want to Read, then Did Not Finish. */
 function sortThemeBooks(list) {
-  const rank = { Reading: 0, Read: 1, "On Hold": 2, "Want to Read": 3 };
+  const rank = { Reading: 0, Read: 1, "On Hold": 2, "Want to Read": 3, "Did Not Finish": 4 };
   return [...list].sort((a, b) => {
-    const ra = rank[a.status] ?? 4;
-    const rb = rank[b.status] ?? 4;
+    const ra = rank[a.status] ?? 5;
+    const rb = rank[b.status] ?? 5;
     if (ra !== rb) return ra - rb;
     return 0; // preserve exported order
   });
@@ -180,7 +181,7 @@ function yearSections(shown) {
     const list = groups.get(year);
     if (/^\d{4}$/.test(year)) return [{ label: year, books: list, note: countText(list) }];
     const byStatus = Map.groupBy(list, (book) => book.status);
-    return ["Reading", "On Hold", "Read", "Want to Read"].filter((status) => byStatus.has(status)).map((status) => {
+    return ["Reading", "On Hold", "Read", "Want to Read", "Did Not Finish"].filter((status) => byStatus.has(status)).map((status) => {
       const books = byStatus.get(status);
       return { label: status === "Read" ? "Read, no date" : status, books, note: countText(books) };
     });

@@ -1,5 +1,7 @@
 node_modules/
 dist/
+cache/
+art/
 *.csv
 !examples/goodreads.csv
 !examples/notion.csv

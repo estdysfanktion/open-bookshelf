@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { importBooks } from "./import.js";
+import { importBooks, spineTitleOf } from "./import.js";
+import { genreOf, sameBook } from "./lookup.js";
 
 test("Goodreads preserves quoted titles and excludes private text and custom shelves", () => {
   const books = importBooks('\uFEFFTitle,Author,Date Read,Exclusive Shelf,Bookshelves,My Review,Private Notes,My Rating\n"Red, Blue",Ash,2024/03/01,read,"secret-club, fantasy","secret\nreview",secret,4');
@@ -22,4 +23,54 @@ test("Notion accepts Name, skips empty records and omits page links", () => {
 test("wrong export or empty shelf fails before building", () => {
   assert.throws(() => importBooks("Name,Status\nAtlas,Read"), /headers/);
   assert.throws(() => importBooks("Title,Exclusive Shelf\n,read"), /titles/);
+});
+
+test("unfinished books and manga keep their own labels", () => {
+  const [dnf, manhwa] = importBooks("Title,Exclusive Shelf,Bookshelves,Binding\nAtlas,did-not-finish,,Paperback\nTower,read,manhwa,ebook");
+  assert.equal(dnf.status, "Did Not Finish");
+  assert.equal(dnf.type, "Books");
+  assert.equal(manhwa.type, "Manga");
+  assert.equal(manhwa.shelf, "comics");
+});
+
+test("a lookup only accepts the same volume by the same author", () => {
+  const book = { title: "Night Owl, Vol. 4: The Return (Night Owl, #4)", author: "Mira Vale" };
+  assert.ok(sameBook(book, { title: "Night Owl Vol. 4 - The Return", author_name: ["Mira Vale"] }));
+  assert.ok(sameBook(book, { title: "NIGHT OWL 04", author_name: ["Mira Vale"] }));
+  assert.ok(!sameBook(book, { title: "Night Owl, Vol. 4: Another Run", author_name: ["Mira Vale"] }));
+  assert.ok(!sameBook(book, { title: "Night Owl 14", author_name: ["Mira Vale"] }));
+  assert.ok(!sameBook(book, { title: "Night Owl", author_name: ["Mira Vale"] }));
+  assert.ok(!sameBook(book, { title: "Night Owl Vol. 4: The Return", author_name: ["Jo Reed"] }));
+  assert.ok(sameBook(book, { title: "夜の梟 4", author_name: ["Mira Vale"], editions: { docs: [{ title: "Night Owl, Vol. 4: The Return" }] } }));
+  assert.ok(sameBook({ title: "Salt: A Story", author: "Jo Reed" }, { title: "Salt", author_name: ["Jo Reed"] }));
+});
+
+test("genres follow the majority of subjects", () => {
+  assert.equal(genreOf(["Fiction", "Magic", "Fantasy fiction", "Mystery"]), "fantasy");
+  assert.equal(genreOf(["Fiction", "History"]), "fiction");
+  assert.equal(genreOf([...Array(20).fill("Fiction"), "Comic books, strips"]), "fiction");
+});
+
+test("spines leave out the series and long subtitles", () => {
+  assert.equal(spineTitleOf("King of Envy (Kings of Sin, #5)"), "King of Envy");
+  assert.equal(spineTitleOf("Lucia (Lucia (Novel), #2)"), "Lucia");
+  assert.equal(spineTitleOf("Owl/Fox: Best Friends, Vol. 4: The Long Way Back Home"), "Owl/Fox: Best Friends, Vol. 4");
+});
+
+test("a book listed twice appears once, but rereads stay", () => {
+  const books = importBooks(`Title,Author,Exclusive Shelf,Date Read,My Rating
+"Owl (Night, #2)",Ash,to-read,,0
+"Owl (Night, #2)",Ash,read,2024/10/11,5
+"Owl (Night, #2)",Ash,read,2024/10/21,4
+Owl,Reed,read,2024/01/01,3
+"Fox, Vol. 8",Ash,read,2022/01/01,0
+FOX 8,Ash,to-read,,0
+Hare,Ash,read,2021/01/01,0
+Hare,Ash,read,2024/01/01,0
+花。(4) (Comics),Ash,read,2023/01/01,0
+花。(5) (Comics),Ash,read,2023/01/01,0`);
+  assert.deepEqual(books.map(book => [book.title, book.author, book.rating]), [
+    ["Owl (Night, #2)", "Ash", 4], ["Owl", "Reed", 3], ["Fox, Vol. 8", "Ash", undefined], ["Hare", "Ash", undefined], ["Hare", "Ash", undefined],
+    ["花。(4) (Comics)", "Ash", undefined], ["花。(5) (Comics)", "Ash", undefined],
+  ]);
 });

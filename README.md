@@ -4,7 +4,7 @@ Turn a Goodreads or Notion export into a 3D bookshelf. Pull out a book to see it
 
 ![Sample shelf with a paper lamp and a sleeping black-and-white cat](preview.png)
 
-**You control where it lives.** Run it on your own computer or upload the finished site to your own hosting account. There is no shared service, sign-in, tracking or automatic sync. The lighting switch saves your choice of Night or Sunrise in this browser. The demo uses 48 books with sample reading statuses and dates. Your CSV imports use locally drawn lettering and never send book titles to an artwork service.
+**You control where it lives.** Run it on your own computer or upload the finished site to your own hosting account. There is no shared service, sign-in, tracking or automatic sync. The lighting switch saves your choice of Night or Sunrise in this browser. The demo uses 48 books with sample reading statuses and dates. Your CSV imports use locally drawn lettering and send nothing to an artwork service unless you add `--lookup`.
 
 ## Try the sample shelf
 
@@ -39,6 +39,18 @@ npm start -- "/path/to/goodreads_library_export.csv"
 
 The importer expects `Title` and `Exclusive Shelf`. It also reads author, date read, page count, personal rating, binding and recognized genres from Bookshelves. See the [example export](examples/goodreads.csv).
 
+### Add covers and genres (optional)
+
+Goodreads exports contain no covers and no genres. Add `--lookup` to fetch both from [Open Library](https://openlibrary.org).
+
+```sh
+npm start -- "/path/to/goodreads_library_export.csv" --lookup
+```
+
+This sends each book's ISBN to Open Library. Books without a match are searched by title and author surname. Manga and manhwa are also searched by series name on [AniList](https://anilist.co) and [MangaDex](https://mangadex.org), and Japanese and Korean titles are replaced by the English ones. A volume without its own cover gets the cover of the series. Ratings, dates, reviews and reading status stay on your computer. Without `--lookup` nothing is sent.
+
+The first run can take a few minutes. Results are saved in `cache/`, so later runs only ask about new books. Delete that folder to start over. Some books will have no cover, and genres are a best guess. Your own Goodreads shelves win when they match a genre.
+
 ### Notion
 
 Open the books database as a full page. Use **••• → Export → Markdown & CSV** and unzip the download. Choose the CSV containing the books. An ordinary page of text needs to be converted to a database first. [Notion export guide](https://www.notion.com/help/export-your-content)
@@ -52,14 +64,17 @@ Only `Name` or `Title` is required. Rename columns in a copy of the CSV to match
 | Optional column | Example |
 | --- | --- |
 | Author | Mira Vale |
-| Status | Read, Reading, On Hold or Want to Read |
+| Status | Read, Reading, On Hold, Want to Read or Did Not Finish |
 | Finished | 2025-03-08 or just 2025 |
 | Pages | 314 |
 | Rating | 4 |
 | Genre | Fantasy |
 | Type | Book, Manga or Audiobook |
+| ISBN | 9780441172719 |
 
-For both sources, recognized genres are classics, fantasy, mystery, science-fiction, history, poetry and memoir. The first match wins. Other labels are discarded. Unknown reading statuses become Want to Read. Missing status with a finish year counts as Read.
+If the same book is listed more than once, the shelf shows one copy: a finished one first, then a rated one, then the latest. Books finished in different years count as rereads and stay.
+
+For both sources, recognized genres are classics, fantasy, mystery, science-fiction, history, poetry, memoir, romance, horror, comics and fiction. The first match wins. Shelves or bindings named manga, manhwa or webtoon set the type to Manga. Other labels are discarded. Unknown reading statuses become Want to Read. Missing status with a finish year counts as Read.
 
 ## How I made mine
 
@@ -77,17 +92,17 @@ Good spine photos are hard to find, so expect gaps. **Your own import won't look
 ### Setting up your own
 
 1. Import your CSV first and see if you like the plain version.
-2. Pick a few favorites and add real artwork to those. Front covers make the biggest difference and are the easiest to find. [Open Library](https://openlibrary.org/dev/docs/api/covers) is a good place to start.
+2. Add `--lookup` for front covers. They make the biggest difference. Replace any you don't like with your own picture.
 3. For spines, photograph your own books straight on in even light and crop to the edges.
 
-To add artwork, build your shelf, put the pictures in a folder such as `dist/art` and add their paths to that book in `dist/data/books.json`.
+To add artwork, make a folder called `art` in the project and save JPG pictures there. Your pictures replace looked-up ones and stay when you rebuild.
 
-```json
-"coverImage": "art/dune-cover.jpg",
-"spineImage": "art/dune-spine.jpg"
+```
+art/covers/44767458.jpg
+art/spines/44767458.jpg
 ```
 
-The pictures show up once `dist` is on your website. The viewer started by `npm start` only serves the demo's pictures. Building again replaces `books.json`, so keep a copy of your edits. If you use an AI coding agent, this is a good job to hand over.
+The number is the `Book Id` from your Goodreads export. For Notion, use the title in lowercase with dashes, such as `winter-atlas.jpg`. If you use an AI coding agent, this is a good job to hand over.
 
 Covers belong to their publishers and artists. Check that you're comfortable with that before putting them on a public site.
 
