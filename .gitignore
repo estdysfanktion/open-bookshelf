@@ -1,5 +1,8 @@
 node_modules/
 dist/
+cache/
+art/
+missing-covers.txt
 *.csv
 !examples/goodreads.csv
 !examples/notion.csv

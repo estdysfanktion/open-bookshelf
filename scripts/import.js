@@ -1,15 +1,44 @@
 import { parse } from "csv-parse/sync";
 
 const colors = ["#29463c", "#8c3941", "#24456a", "#583954", "#a34f2b", "#253342", "#22645f", "#704824"];
-const genres = ["classics", "fantasy", "mystery", "science-fiction", "history", "poetry", "memoir"];
+const genres = ["classics", "fantasy", "mystery", "science-fiction", "history", "poetry", "memoir", "romance", "horror", "comics", "fiction"];
 
 function statusOf(value) {
   switch (value.toLowerCase()) {
     case "read": case "finished": case "done": return "Read";
     case "currently-reading": case "reading": case "in progress": return "Reading";
     case "on hold": case "paused": case "on-hold": return "On Hold";
+    case "did-not-finish": case "did not finish": case "dnf": case "abandoned": return "Did Not Finish";
     default: return "Want to Read";
   }
+}
+
+/** The title as printed on a spine: no series in brackets, and no subtitle if that makes it very long. */
+export function spineTitleOf(title) {
+  const short = title.replace(/\s*(\([^()]*(\([^()]*\))?[^()]*\)|\[[^[\]]*\])/g, "").trim() || title;
+  return short.length > 40 && short.lastIndexOf(": ") > 0 ? short.slice(0, short.lastIndexOf(": ")) : short;
+}
+
+/**
+ * Keep one copy when a library lists several editions of a book. A finished copy wins, then a rated one, then the latest.
+ * Copies finished in different years are rereads and all stay.
+ */
+function withoutDuplicates(entries) {
+  const kept = [];
+  for (const entry of entries) {
+    const { book } = entry;
+    // Ignore the series in brackets, but not a volume number such as (9)
+    entry.key = `${book.title.replace(/\s*\((?!\d+\))[^()]*\)/g, "")}|${book.author}`
+      .toLowerCase().replaceAll("×", " x ").replace(/\bvol(ume)?\b/g, "").replace(/[^\p{L}\p{N}|]+/gu, " ").replace(/ ?\| ?/, "|");
+    const index = kept.findIndex(other => other.key === entry.key &&
+      !(other.book.yearCompleted && book.yearCompleted && other.book.yearCompleted !== book.yearCompleted));
+    if (index < 0) { kept.push(entry); continue; }
+    const worth = ({ book, date }) => [["Reading", "Read"].indexOf(book.status), book.rating ? 1 : 0, Date.parse(date) || 0];
+    const [now, before] = [worth(entry), worth(kept[index])];
+    const differs = now.findIndex((value, i) => value !== before[i]);
+    if (differs >= 0 && now[differs] > before[differs]) kept[index] = entry;
+  }
+  return kept.map(({ book }) => book);
 }
 
 export function importBooks(csv, source = "goodreads") {
@@ -24,8 +53,8 @@ export function importBooks(csv, source = "goodreads") {
     throw Error("Check the CSV headers and source against examples/" + source + ".csv");
   }
 
-  // Only these fields reach the site. Never copy a whole row or an arbitrary shelf name.
-  const books = [];
+  // Only these fields reach the site, except isbn and artName, which build.js removes. Never copy a whole row or an arbitrary shelf name.
+  const entries = [];
   for (const row of rows) {
     const title = row[titleKey].trim();
     if (!title) continue;
@@ -36,21 +65,25 @@ export function importBooks(csv, source = "goodreads") {
     const format = (row.binding || row.type || "").toLowerCase();
     const tags = (row[notion ? "genre" : "bookshelves"] || "").toLowerCase()
       .split(",").map(tag => tag.trim().replaceAll(" ", "-"));
+    const manga = [format, ...tags].some(label => /^(manga|manhwa|manhua|webtoon|web[- ]comic)s?$/.test(label.trim()));
     const pages = Number(row["number of pages"] || row.pages);
     const rating = Number(row["my rating"] || row.rating);
     const seed = [...title].reduce((n, c) => (31 * n + c.codePointAt(0)) >>> 0, 7);
-    books.push({
-      id: String(books.length + 1), title, author, status,
-      type: format.includes("audio") ? "Audiobook" : format === "manga" ? "Manga" : "Books",
-      shelf: tags.find(tag => genres.includes(tag)) || "other",
+    entries.push({ date, book: {
+      id: String(entries.length + 1), title, author, status,
+      isbn: (row.isbn13 || "").replace(/[^\dX]/gi, "") || (row.isbn || "").replace(/[^\dX]/gi, "") || undefined,
+      // Names the pictures in art/covers and art/spines
+      artName: row["book id"]?.trim() || title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, ""),
+      type: format.includes("audio") ? "Audiobook" : manga ? "Manga" : "Books",
+      shelf: tags.find(tag => genres.includes(tag)) || (manga ? "comics" : "other"),
       yearCompleted: status === "Read" ? year : undefined,
       pageCount: Number.isSafeInteger(pages) && pages > 0 ? pages : undefined,
       rating: rating >= 1 && rating <= 5 ? rating : undefined,
-      spineTitle: title, spineAuthor: author.split(/\s+/).at(-1),
+      spineTitle: spineTitleOf(title), spineAuthor: author.split(/\s+/).findLast(part => /\p{L}/u.test(part)) ?? "",
       spineWidthPx: 20 + Math.min(28, Math.round((pages > 0 ? pages : 250) / 22)),
       spineHeightPx: 192 + seed % 66, spineColor: colors[seed % colors.length], textColor: "#fff5db",
-    });
+    } });
   }
-  if (!books.length) throw Error("No nonempty book titles found.");
-  return books;
+  if (!entries.length) throw Error("No nonempty book titles found.");
+  return withoutDuplicates(entries);
 }

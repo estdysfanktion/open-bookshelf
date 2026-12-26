@@ -7,11 +7,27 @@
   },
   "scripts": {
     "start": "node scripts/start.js",
+    "demo": "node scripts/start.js demo",
+    "spines": "node scripts/spines.js",
     "build": "node scripts/build.js",
     "test": "node --test"
   },
   "dependencies": {
+    "@fontsource/anton": "^6.0.0",
+    "@fontsource/bangers": "^6.0.0",
+    "@fontsource/bebas-neue": "^6.0.0",
+    "@fontsource/caveat": "^6.0.0",
+    "@fontsource/cinzel": "^6.0.0",
+    "@fontsource/cormorant-garamond": "^6.0.0",
+    "@fontsource/eb-garamond": "^6.0.0",
+    "@fontsource/inter": "^6.0.0",
+    "@fontsource/josefin-sans": "^6.0.0",
+    "@fontsource/montserrat": "^6.0.0",
+    "@fontsource/oswald": "^6.0.0",
+    "@fontsource/pacifico": "^6.0.0",
+    "@fontsource/playfair-display": "^6.0.0",
     "csv-parse": "^7.0.3",
+    "sharp": "^0.35.6",
     "three": "^0.188.0"
   },
   "license": "MIT"
