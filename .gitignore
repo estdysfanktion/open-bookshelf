@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.csv
+!examples/goodreads.csv
+!examples/notion.csv
+*.zip
+.env*
+private/
+.DS_Store

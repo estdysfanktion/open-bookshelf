@@ -1,0 +1,426 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  color-scheme: light;
+  --room-bg: #d9d1c5;
+  --room-bg-light: #efeae3;
+  --room-bg-shade: #d8d2c9;
+
+  --frame: #cfcac2;
+  --frame-hi: #ded9d2;
+  --frame-mid: #c5c0b8;
+  --frame-edge: #b3aea6;
+  --wall-shade: #9b9ca0;
+  --wall-mid: #a9aaad;
+  --wall-sun: #cbc6be;
+  --floor-back: #929397;
+  --floor-front: #bcb9b3;
+
+  --surface: #f4f1ec;
+  --surface-elev: #faf8f4;
+  --text: #2e2a26;
+  --ledge-ink: #3a3632;
+  --muted: #6f6961;
+  --border: rgba(58, 54, 50, 0.14);
+  --border-strong: rgba(58, 54, 50, 0.26);
+  --control-bg: rgba(246, 243, 238, 0.78);
+  --control-fg: #3b3732;
+  --active-bg: #3a3632;
+  --active-fg: #f7f4ef;
+
+  --font-serif: "Cormorant Garamond", "EB Garamond", Georgia, "Times New Roman", serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+
+  --side: 26px;
+}
+
+html {
+  background: var(--room-bg);
+}
+
+.book-slot:focus-visible {
+  outline: 2px solid var(--ledge-ink);
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--room-bg);
+  color: var(--text);
+  line-height: 1.4;
+  min-height: 100vh;
+  position: relative;
+  overflow-x: clip;
+}
+
+/* ============================================================================
+   Quiet Editorial Gallery Header & Controls
+   ============================================================================ */
+.topbar {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px var(--side) 18px;
+  position: relative;
+  z-index: 6;
+}
+
+.topbar-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.title-block h1 {
+  font-family: var(--font-serif);
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-variant-caps: small-caps;
+  color: var(--text);
+  line-height: 1.1;
+}
+
+.count {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-top: 3px;
+  letter-spacing: 0.01em;
+}
+
+/* View Switcher Tabs (By Year | Themed Shelves) */
+.view-tabs {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(207, 202, 194, 0.55);
+  border: 1px solid var(--border);
+}
+
+.view-tab {
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 6px 18px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease, box-shadow 180ms ease;
+}
+
+.view-tab:hover {
+  color: var(--text);
+}
+
+.view-tab.active {
+  background: var(--surface-elev);
+  color: var(--text);
+  box-shadow: 0 1px 4px rgba(46, 42, 38, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pill {
+  font-family: inherit;
+  font-size: 12px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--control-bg);
+  color: var(--control-fg);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.pill:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-elev);
+}
+
+.pill.active {
+  background: var(--active-bg);
+  color: var(--active-fg);
+  border-color: var(--active-bg);
+}
+
+.secondary-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.secondary-filters select,
+.reset-btn {
+  font-family: inherit;
+  font-size: 12px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--control-bg);
+  color: var(--control-fg);
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.secondary-filters select:hover,
+.reset-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-elev);
+}
+
+.reset-btn {
+  color: var(--text);
+}
+
+/* ============================================================================
+   3D Bookcase: the picture, and the invisible buttons on top of it (see room.js)
+   ============================================================================ */
+.room {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.shelves-root {
+  position: relative;
+  z-index: 1;
+  touch-action: pan-y;
+}
+
+.book-slot,
+.shelf-label {
+  position: absolute;
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.book-slot {
+  cursor: pointer;
+  transform-origin: left bottom;
+}
+
+/* A pulled-out book already shows where the keyboard is */
+.has-room .book-slot.is-open {
+  outline: none;
+}
+
+/* Finger: once a book is out, its whole cover can be tapped */
+@media (hover: none) {
+  .shelves-root:not(.is-scrubbing) .book-slot.is-open {
+    z-index: 2;
+    min-width: var(--cover);
+  }
+}
+
+.shelf-label {
+  font: 600 15px/30px var(--font-serif);
+  text-align: center;
+  color: var(--ledge-ink);
+}
+
+.has-room .shelf-label {
+  color: transparent;
+}
+
+button.shelf-label {
+  cursor: pointer;
+}
+
+button.shelf-label:hover,
+button.shelf-label:focus-visible {
+  outline: none;
+  box-shadow: inset 0 -1.5px 0 rgba(58, 54, 50, 0.45);
+}
+
+.theme-bar {
+  display: flex;
+  gap: 6px;
+  position: relative;
+  z-index: 1;
+  padding: 0 var(--side) 16px;
+}
+
+.theme-bar[hidden] {
+  display: none;
+}
+
+.empty-note {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  padding: 0 0 18px;
+}
+
+/* ============================================================================
+   Detail Modal (Sunlit Gallery Paper Card)
+   ============================================================================ */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(42, 38, 34, 0.42);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 50;
+}
+
+.modal-backdrop[hidden] {
+  display: none;
+}
+
+.modal-card {
+  background: var(--surface-elev);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  max-width: 470px;
+  width: 100%;
+  padding: 22px;
+  position: relative;
+  box-shadow:
+    0 24px 60px rgba(42, 38, 34, 0.24),
+    0 2px 8px rgba(42, 38, 34, 0.08);
+}
+
+.modal-close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  border: 0;
+  background: transparent;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 4px 6px;
+}
+
+.modal-close:hover {
+  color: var(--text);
+}
+
+.modal-body {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+}
+
+.modal-cover-wrap {
+  width: 98px;
+  flex-shrink: 0;
+}
+
+.modal-cover-wrap img {
+  width: 98px;
+  height: auto;
+  max-height: 154px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 20px rgba(42, 38, 34, 0.18);
+  display: block;
+}
+
+.modal-cover-fallback {
+  width: 98px;
+  height: 142px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.modal-info {
+  flex: 1;
+  min-width: 0;
+  padding-right: 16px;
+}
+
+.modal-info h2 {
+  font-family: var(--font-serif);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.2;
+  margin-bottom: 3px;
+  word-break: break-word;
+  color: var(--text);
+}
+
+.modal-author {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+
+.modal-meta {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 14px;
+  font-size: 12.5px;
+  margin-bottom: 16px;
+}
+
+.modal-meta dt {
+  color: var(--muted);
+}
+
+.modal-meta dd {
+  color: var(--text);
+  font-weight: 500;
+}
+
+
+/* ============================================================================
+   Responsive Breakpoints
+   ============================================================================ */
+@media (max-width: 680px) {
+  :root {
+    --side: 16px;
+  }
+  .title-block h1 {
+    font-size: 22px;
+  }
+  .view-tab {
+    font-size: 13px;
+    padding: 5px 13px;
+  }
+  .modal-body {
+    flex-direction: column;
+  }
+}
