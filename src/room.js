@@ -20,17 +20,55 @@ function setLighting() {
   lighting.textContent = night ? "Night" : "Sunrise";
   lighting.setAttribute("aria-label", night ? "Switch to sunrise" : "Switch to night");
   document.querySelector('meta[name="theme-color"]').content = night ? "#000000" : "#f3e5d0";
+  lightRoom();
+}
+function lightRoom() {
   if (!renderer) return;
   sun.intensity = night ? 0 : 2.55;
   sky.intensity = night ? .84 : .68;
   ambient.color.set(night ? "#bbceff" : "#fff1ec");
   ambient.intensity = night ? 1.12 : 1.55;
-  if (current) showShelves(current);
+  // Only the colours change. Books keep their pictures, so nothing blinks or loads again.
+  for (const cubby of shelves.cubbies) {
+    if (!cubby.shown) continue;
+    for (const item of cubby.items) item.glow();
+    showLabel(cubby);
+  }
+  if (current) furnish();
 }
+
+/** Draw the other light once, out of sight, so the first switch is as quick as the rest. */
+function rehearse() {
+  if (!renderer || !current) return;
+  for (let i = 0; i < 2; i++) { // There and back before the browser shows anything
+    night = !night;
+    lightRoom();
+    draw(performance.now());
+  }
+}
+addEventListener("load", () => setTimeout(() => (window.requestIdleCallback ?? setTimeout)(rehearse), 1500));
+
+/** Switch the light. The new look opens as a circle from the button, in browsers that can do that. */
 lighting.addEventListener("click", () => {
-  night = !night;
-  try { localStorage.setItem("bookshelf-light", night ? "night" : "sunrise"); } catch {}
-  setLighting();
+  const page = document.documentElement;
+  const change = () => {
+    night = !night;
+    try { localStorage.setItem("bookshelf-light", night ? "night" : "sunrise"); } catch {}
+    setLighting();
+    if (renderer) draw(performance.now()); // The browser takes its picture of the new look right after this
+  };
+  if (!document.startViewTransition || calm.matches) return change();
+  const button = lighting.getBoundingClientRect();
+  const x = button.left + button.width / 2;
+  const y = button.top + button.height / 2;
+  const reach = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  page.classList.add("switching-light");
+  const sweep = document.startViewTransition(change);
+  sweep.ready.then(() => page.animate(
+    { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${reach}px at ${x}px ${y}px)`] },
+    { duration: 450, easing: "cubic-bezier(.45, 0, .25, 1)", fill: "both", pseudoElement: "::view-transition-new(root)" },
+  )).catch(() => {}); // Skipped, for example in a hidden tab: the light has still changed
+  sweep.finished.finally(() => page.classList.remove("switching-light"));
 });
 
 const EYE = 1750; // Distance from the eye to the shelf front
@@ -530,7 +568,7 @@ class ShelfBook {
         this.spine.map.repeat.x=1-left-right;
       }
       this.spine.emissiveMap = this.spine.map;
-      this.spine.emissive.setScalar(night ? .19 : .025);
+      this.glow();
       this.wrapJacket();
     };
     if (book.spineImage) loadPicture(this.spine,book.spineImage,0,spineTitle,spineLoaded);
@@ -562,7 +600,15 @@ class ShelfBook {
       ctx.fillStyle=shade;ctx.fillRect(0,0,w,h);
     });
     this.jacket.map=wrap;this.jacket.color.set('#fff');this.jacket.needsUpdate=true;
-    this.jacket.emissiveMap=wrap;this.jacket.emissive.setScalar(night ? .13 : .028);
+    this.jacket.emissiveMap=wrap;
+    this.glow();
+  }
+  /** How much each picture shines by itself, so it stays readable in this light. */
+  glow() {
+    if (!this.mesh) return;
+    if (this.spine.emissiveMap) this.spine.emissive.setScalar(night ? .19 : .025);
+    if (this.jacket.emissiveMap) this.jacket.emissive.setScalar(night ? .13 : .028);
+    if (this.cover.emissiveMap) this.cover.emissive.setScalar(this.faceOut ? (night ? .22 : .05) : (night ? .17 : .04));
   }
   loadCover() {
     if (this.coverAsked || !this.mesh) return;
@@ -570,7 +616,7 @@ class ShelfBook {
     const fallback = () => lettering(this.book,this.d,this.h,false);
     const ready = () => {
       this.cover.emissiveMap = this.cover.map;
-      this.cover.emissive.setScalar(this.faceOut ? (night ? .22 : .05) : (night ? .17 : .04));
+      this.glow();
       this.wrapJacket();
     };
     if (this.book.coverImage) loadPicture(this.cover,this.book.coverImage,this.d/this.h,fallback,ready);
@@ -854,8 +900,13 @@ export function showShelves(sections) {
     parts.push(button);
   }
   root.replaceChildren(...parts);
-  if (!renderer) return;
+  furnish();
+}
 
+/** Put up the bookcase, lamp and cat in the colours of the current light. */
+function furnish() {
+  if (!renderer) return;
+  const home = shelves.cubbies.find((c) => c.cat);
   for (const mesh of caseMeshes) { scene.remove(mesh); mesh.geometry.dispose(); }
   const [inside, frame] = caseShapes(shelves.cubbies, innerWidthOfPage(), shelves.height);
   caseMeshes = [new Mesh(inside, roomPaint), new Mesh(frame, framePaint)];
@@ -908,19 +959,25 @@ function reveal(cubby) {
   if (cubby.shown) return;
   cubby.shown = true;
   for (const item of cubby.items) item.build();
+  showLabel(cubby);
+}
+function showLabel(cubby) {
+  removeLabel(cubby);
   if (cubby.section.label) scene.add((cubby.labelMesh = labelMesh(cubby)));
 }
 function hide(cubby) {
   if (!cubby.shown) return;
   cubby.shown = false;
   for (const item of cubby.items) item.remove();
-  if (cubby.labelMesh) {
-    scene.remove(cubby.labelMesh);
-    cubby.labelMesh.material.map.dispose();
-    cubby.labelMesh.material.dispose();
-    cubby.labelMesh.geometry.dispose();
-    cubby.labelMesh = null;
-  }
+  removeLabel(cubby);
+}
+function removeLabel(cubby) {
+  if (!cubby.labelMesh) return;
+  scene.remove(cubby.labelMesh);
+  cubby.labelMesh.material.map.dispose();
+  cubby.labelMesh.material.dispose();
+  cubby.labelMesh.geometry.dispose();
+  cubby.labelMesh = null;
 }
 
 // ---------------------------------------------------------------- Drawing

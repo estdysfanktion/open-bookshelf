@@ -557,3 +557,7 @@ body:not(.night) :is(.view-tab,.count) { color: #26211f; }
   .controls, .secondary-filters { flex-wrap: wrap; }
   .secondary-filters select { max-width: 100%; }
 }
+
+/* Switching the light: room.js opens the new look as a circle over the old one. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+.switching-light * { transition: none !important; }
