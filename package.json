@@ -10,7 +10,8 @@
     "demo": "node scripts/start.js demo",
     "spines": "node scripts/spines.js",
     "build": "node scripts/build.js",
-    "test": "node --test"
+    "test": "node --test",
+    "test:room": "node --test scripts/check-room.js"
   },
   "dependencies": {
     "@fontsource/anton": "^6.0.0",
@@ -30,5 +31,8 @@
     "sharp": "^0.35.6",
     "three": "^0.188.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "playwright-core": "^1.62.1"
+  }
 }
