@@ -4,7 +4,7 @@ A guide for the AI assistant that helps someone with their spines. The goal is a
 
 ## Before you start
 
-Import the books with `--lookup` first. See [README.md](README.md). Then ask the person:
+Ask before using `--lookup`. It can send ISBNs, titles, author surnames and series names to other sites. Import the books with permission for lookups or use local covers. The spine commands rebuild with the saved import settings. See [README.md](README.md). Then ask the person:
 
 1. **Which books?** All of them, or a few first to see if they like the style. Start with a few when in doubt.
 2. **Search for real spines, or only guess from the covers?** Searching looks best but is slow, and most books have no usable photo. Searching for favorites and guessing the rest is a good middle way.
@@ -17,13 +17,13 @@ Search for a straight photo of the spine of the same edition. Crop it to the edg
 
     art/spines/<id>.jpg
 
-The id is the `Book Id` in the Goodreads export. For Notion it is the title in lowercase with dashes. Only use a photo you are sure about. A wrong or blurry spine is worse than a guess. Stop when a site blocks you.
+For either source, use the `Book Id` if present. Otherwise use the original title in lowercase with dashes as described in [README.md](README.md#setting-up-your-own). Only use a photo you are sure about. A wrong or blurry spine is worse than a guess. Stop when a site blocks you.
 
 ## 2. Guess the rest from the front cover
 
 **With Claude Code** a command does this: `npm run spines 12` for a few, `npm run spines all` for the rest. 800 books cost about $5 at API prices.
 
-**With another assistant** run `npm run spines sheets`. This makes `cache/sheets/001.jpg` and so on, with six numbered covers each. The `.json` file with the same number tells which book is which. Look at every sheet and add one design per book to `art/spines.json`, under its id:
+**With another assistant** run `npm run spines sheets`. This makes `cache/sheets/001.jpg` and so on, with up to six numbered covers each. The `.json` file with the same number tells which book is which. Look at every sheet and add one design per book to `art/spines.json`, under its id:
 
 ```json
 {
@@ -54,4 +54,4 @@ What makes a good one:
 
 Run `npm start` and look at the shelf. Colors that are hard to read are corrected automatically. Fix art with cut-off letters. Show the person the result and ask what to change.
 
-Delete a book from `art/spines.json` to give it its automatic spine back.
+To restore an automatic spine, remove the book’s entry from `art/spines.json` and move any matching JPG out of `art/spines/`. Rebuild with `npm start`.
