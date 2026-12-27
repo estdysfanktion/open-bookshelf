@@ -4,7 +4,7 @@ Turn a Goodreads or Notion export into a 3D bookshelf. Pull out a book to see it
 
 ![Sample shelf with a paper lamp and a sleeping black-and-white cat](preview.png)
 
-**You control where it lives.** Run it on your own computer or upload the finished site to your own hosting account. There is no shared service, sign-in, tracking or automatic sync. The lighting switch saves your choice of Night or Sunrise in this browser. The demo uses 48 books with sample reading statuses and dates. Your own books get spines drawn in the browser, and an import sends nothing to an outside service unless you add `--lookup`.
+**You control where it lives.** Run it on your own computer or upload the finished site to your own hosting account. There is no shared service, sign-in, tracking or automatic sync. The lighting switch saves your choice of Night or Sunrise in this browser. The demo uses 48 books with sample reading statuses and dates. Your own books get spines drawn in the browser, and imports stay local unless you enable `--lookup`. The project remembers that choice when you reuse the last import.
 
 ## Try the sample shelf
 
@@ -37,21 +37,21 @@ Keep your export outside the repository. Replace the quoted example path with th
 npm start -- "/path/to/goodreads_library_export.csv"
 ```
 
-From then on, `npm start` alone rebuilds the same shelf. `npm run demo` shows the sample shelf again. Add `--title "My books"` to change the name at the top.
+From then on, `npm start` alone rebuilds the same shelf with the saved settings, including `--lookup`. To turn lookups off, run the import again with the CSV path and omit `--lookup`. `npm run demo` shows the sample shelf again. Add `--title "My books"` to change the name at the top.
 
 The importer expects `Title` and `Exclusive Shelf`. It also reads author, date read, page count, personal rating, binding and recognized genres from Bookshelves. See the [example export](examples/goodreads.csv).
 
 ### Add covers and genres (optional)
 
-Goodreads exports contain no covers and no genres. Add `--lookup` to fetch both from [Open Library](https://openlibrary.org).
+Goodreads exports have no covers or dedicated genre column. Your Bookshelves tags can supply genres. Add `--lookup` to fetch both from [Open Library](https://openlibrary.org).
 
 ```sh
 npm start -- "/path/to/goodreads_library_export.csv" --lookup
 ```
 
-This sends each book's ISBN to Open Library. Books without a match are searched by title and author surname. Manga and manhwa are also searched by series name on [AniList](https://anilist.co) and [MangaDex](https://mangadex.org), and Japanese and Korean titles are replaced by the English ones. A volume without its own cover gets the cover of the series. Ratings, dates, reviews and reading status stay on your computer. Without `--lookup` nothing is sent.
+Open Library gets available ISBNs. If that search finds no cover, it can also get the title and author surname. Titles containing Japanese, Chinese or Korean characters, plus some comics and numbered books without covers, can trigger series searches on [AniList](https://anilist.co) and [MangaDex](https://mangadex.org). The shelf may show an English, alternate or romanized title and use a series cover when a volume cover is missing. Lookups never send ratings, dates, reviews or reading status.
 
-The first run can take a few minutes. Results are saved in `cache/`, so later runs only ask about new books. Delete that folder to start over. Books without a cover are listed in `missing-covers.txt`, with the file name to save a picture under and a link to the book on Goodreads. Genres are a best guess. Your own Goodreads shelves win when they match a genre.
+The first run can take a few minutes. Later runs reuse results in `cache/` and can retry failed requests. Deleting that folder also clears the saved import settings. If covers are missing, `missing-covers.txt` lists the file names to use for your own pictures. Goodreads links work when the export includes a numeric `Book Id`. Open Library fills in missing genres. A manga match can override your genre.
 
 ### Notion
 
@@ -74,9 +74,9 @@ Only `Name` or `Title` is required. Rename columns in a copy of the CSV to match
 | Type | Book, Manga or Audiobook |
 | ISBN | 9780441172719 |
 
-If the same book is listed more than once, the shelf shows one copy: a finished one first, then a rated one, then the latest. Books finished in different years count as rereads and stay.
+If the same book is listed more than once, the shelf prefers Read, followed by Reading, followed by all other statuses. Within each group, a rated copy wins, then the latest finish date. Books finished in different years count as rereads and stay.
 
-For both sources, recognized genres are classics, fantasy, mystery, science-fiction, history, poetry, memoir, romance, horror, comics and fiction. The first match wins. Shelves or bindings named manga, manhwa or webtoon set the type to Manga. Other labels are discarded. Unknown reading statuses become Want to Read. Missing status with a finish year counts as Read.
+For both sources, recognized genres are classics, fantasy, mystery, science-fiction, history, poetry, memoir, romance, horror, comics and fiction. The first match wins. Tags or formats such as manga, manhwa, manhua, webtoon or web comic set the type to Manga unless the format indicates audio. Other labels are discarded. Unknown reading statuses become Want to Read. Missing status with a finish year counts as Read.
 
 ## How I made mine
 
@@ -89,7 +89,7 @@ The artwork in the demo took more work than the code might suggest.
 - **The other 15 spines** were designed with AI because I couldn't find a usable photo. For most of them it looked at the front cover and picked matching fonts, colors and details, and a script drew the result. They won't match the printed books.
 - **The code** was written with AI coding agents too.
 
-Good spine photos are hard to find, so expect gaps. **Your own import won't look like the demo straight away.** After the first import with `--lookup` you choose how the spines should look.
+Good spine photos are hard to find, so expect gaps. **Your own import won't look like the demo straight away.** The first time you run `npm start` interactively with covers for your books, it asks about spines unless you already have `art/spines.json`.
 
 ### Setting up your own
 
@@ -104,7 +104,7 @@ art/covers/44767458.jpg
 art/spines/44767458.jpg
 ```
 
-The number is the `Book Id` from your Goodreads export. For Notion, use the title in lowercase with dashes, such as `winter-atlas.jpg`. If you use an AI coding agent, this is a good job to hand over.
+For either source, use the `Book Id` if present. Otherwise, lowercase the original title, replace each run of characters other than letters and digits with a dash and trim outer dashes, as in `winter-atlas.jpg`. If you use an AI coding agent, this is a good job to hand over.
 
 ### Choose your spines
 
@@ -112,7 +112,7 @@ The number is the `Book Id` from your Goodreads export. For Notion, use the titl
 
 > Read SPINES.md and make look-alike spines for my books.
 
-It uses your own subscription and sends covers and titles to that assistant. With Claude Code you can also run `npm run spines` yourself. That only does the guessing from covers.
+It uses your own subscription and sends covers and titles to that assistant. With Claude Code, `npm run spines` shows instructions. Run `npm run spines 12` to guess up to 12 spines from covers or `npm run spines all` for all remaining eligible books.
 
 **Automatic** • Free, instant and the default. Classics, fantasy, history and poetry get a cloth binding with gold or silver lettering. Other books show their whole front cover in small on a matching color. Books without a cover get cloth too.
 
@@ -124,7 +124,7 @@ Covers belong to their publishers and artists. Check that you're comfortable wit
 
 **Only on your computer** • Use the start command above. It listens only on your computer. Each run replaces the shelf in `dist/`. Your original CSV stays untouched.
 
-**On your own website** • Run one of these commands to build a folder called `dist` without starting the local viewer.
+**On your own website** • Run one of these commands to build a folder called `dist` without starting the local viewer. Use `npm run build` alone to reuse the last import settings. With an explicit CSV path, include `--lookup` to keep downloaded covers and inferred genres, even if they are cached.
 
 ```sh
 npm run build -- "/path/to/goodreads_library_export.csv"
@@ -135,7 +135,7 @@ npm run build -- "/path/to/books.csv" notion
 
 After a successful build, choose one option.
 
-A shelf of 800 books has about 900 files.
+Count the files in `dist` before choosing a host. Each separate cover and spine photo adds a file.
 
 - **[Netlify Drop](https://app.netlify.com/drop)** • Sign in to your account and drag the `dist` folder into the upload area.
 - **[Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/)** • In your own dashboard, create a Pages project with Direct Upload and upload `dist`. The dashboard takes up to 1,000 files. For more, or to update with one command, use the terminal. The first two commands are only needed once.
