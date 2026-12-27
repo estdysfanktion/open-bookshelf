@@ -1,0 +1,39 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { workspace } from "./fixtures/workspace.js";
+
+test("Goodreads import through the published site files", async t => {
+  const cwd = workspace(t);
+  writeFileSync(cwd + "/books.csv", `Book Id,Title,Author,Exclusive Shelf,ISBN,Bookshelves
+1,Atlas,Ash,read,1234567890,
+2,Salt,Reed,read,9876543210,
+3,Tower,Lee,did-not-finish,,manhwa
+4,Sea,Reed,read,1234567891,`);
+  mkdirSync(cwd + "/art/covers", { recursive: true });
+  writeFileSync(cwd + "/art/covers/unused.jpg", "private");
+  const build = () => execFileSync(process.execPath, [
+    "--import", resolve("scripts/fixtures/catalog.js"), resolve("scripts/build.js"), "books.csv", "goodreads", "--lookup",
+  ], { cwd, timeout: 15000 });
+  const requests = () => JSON.parse(readFileSync(cwd + "/requests.json"));
+  build();
+  await t.test("persistent rate limits retry and then finish", () => {
+    const { attempts } = requests();
+    assert.ok(attempts >= 2 && attempts <= 10, `${attempts} attempts`);
+  });
+  const { books } = JSON.parse(readFileSync(cwd + "/dist/data/books.json"));
+  const find = title => books.find(book => book.title === title);
+  await t.test("subjects reach untagged books", () => assert.equal(find("Atlas").shelf, "fantasy"));
+  await t.test("the published cover matches the downloaded picture", () => {
+    assert.deepEqual(readFileSync(cwd + "/dist/" + find("Atlas").coverImage), readFileSync("examples/demo/cover-1.jpg"));
+  });
+  await t.test("placeholder images stay out of the shelf", () => assert.equal(find("Salt").coverImage, undefined));
+  await t.test("a rebuild skips known missing covers", () => {
+    assert.equal(requests().missing, 1);
+    build();
+    assert.equal(requests().missing, 0);
+  });
+  await t.test("unrelated artwork stays private", () => assert.ok(!existsSync(cwd + "/dist/art/covers/unused.jpg")));
+});

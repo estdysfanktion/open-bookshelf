@@ -74,3 +74,8 @@ Hare,Ash,read,2024/01/01,0
     ["花。(4) (Comics)", "Ash", undefined], ["花。(5) (Comics)", "Ash", undefined],
   ]);
 });
+
+test("spines use the author's name even when the export ends it with a symbol", () => {
+  const [book] = importBooks("Title,Author,Exclusive Shelf\nAtlas,Mira Vale ★,read");
+  assert.equal(book.spineAuthor, "Vale");
+});
