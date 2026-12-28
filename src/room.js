@@ -306,12 +306,11 @@ function catShape() {
     mesh.castShadow = mesh.receiveShadow = true;
     place(mesh);
     cat.add(mesh);
-    return mesh;
   };
   const blend = (a, b, t) => a.clone().lerp(b, Math.min(1, Math.max(0, t)));
   const ball = () => new SphereGeometry(1, 112, 80);
   const white=new Color('#fff9ec'), black=new Color('#201f25'), pink=new Color('#dd8e89');
-  const oval=(x,y,z,w,h,d,c,tilt=0)=>part(new SphereGeometry(1,48,32),typeof c==='function'?c:()=>c,m=>{
+  const oval=(x,y,z,w,h,d,c,tilt=0)=>part(new SphereGeometry(1,48,32),()=>c,m=>{
     m.position.set(x,y,z);m.scale.set(w,h,d);m.rotation.z=tilt;
   });
   const line=(points,r,c)=>part(new TubeGeometry(new CatmullRomCurve3(points.map(p=>new Vector3(...p))),36,r,10),()=>c,()=>{});
@@ -336,7 +335,7 @@ function catShape() {
   oval(28,6,-1,18,6,9,white,.02);
   const head=new Group(),start=cat.children.length;
   const skull=sculpt(ball(),(x,y,z)=>[x*(21.3-2.7*y),y*17.6,z*(18-y*1.6)]);
-  part(skull,(x,y,z)=>blend(white,black,Math.max(y-14+x*.75,y-16-x*.52)*1.3),()=>{});
+  part(skull,(x,y)=>blend(white,black,Math.max(y-14+x*.75,y-16-x*.52)*1.3),()=>{});
   for(const side of [-1,1]){
     for(const inner of [false,true]){
       const ear=sculpt(new SphereGeometry(1,48,36),(x,y,z)=>{
