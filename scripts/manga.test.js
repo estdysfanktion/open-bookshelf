@@ -13,6 +13,12 @@ test("manga titles split into series, volume and other names", () => {
   assert.equal(parseTitle("公爵夫人の50のお茶レシピ 1").series, "公爵夫人の50のお茶レシピ");
 });
 
+test("bracketed volume numbers are not alternate manga names", () => {
+  for (const title of ["Owl [4]", "Owl (Vol. 4)"]) {
+    assert.deepEqual(parseTitle(title), { series: "Owl", volume: 4, names: [] });
+  }
+});
+
 test("manga that share a name are told apart by author, then by main title", () => {
   const manga = (id, english, author, popularity, synonyms = []) =>
     ({ id, title: { english }, synonyms, popularity, staff: { nodes: [{ name: { full: author } }] } });

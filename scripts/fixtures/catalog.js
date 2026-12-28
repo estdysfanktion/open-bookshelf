@@ -11,6 +11,9 @@ globalThis.fetch = async input => {
   const url = new URL(input);
   switch (url.hostname) {
     case "openlibrary.org":
+      if (process.env.FAIL_ISBN && url.searchParams.get("q").startsWith("isbn:")) {
+        return new Response(null, { status: 503 });
+      }
       return Response.json({ docs: [
         { isbn: ["1234567890"], cover_i: 7, subject: ["Magic"] },
         { isbn: ["9876543210"], cover_i: 8 },
