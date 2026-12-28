@@ -200,7 +200,10 @@ function openTheme(id) {
 /** One compartment per theme, or all books of every theme, or only the opened theme. */
 function themeSections(shown) {
   const groups = Map.groupBy(shown, (book) => (THEME_BY_ID.has(book.shelf) ? book.shelf : "other"));
-  if (state.focusedTheme && !groups.has(state.focusedTheme)) state.focusedTheme = null;
+  if (state.focusedTheme && !groups.has(state.focusedTheme)) {
+    state.focusedTheme = null;
+    writeHashRoute();
+  }
   const single = !state.focusedTheme && state.themedMode === "grid";
   return THEMED_SHELVES.filter((theme) => groups.has(theme.id) && (!state.focusedTheme || theme.id === state.focusedTheme)).map((theme) => ({
     label: theme.label,
