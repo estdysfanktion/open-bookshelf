@@ -87,6 +87,25 @@ async function search(q) {
   return (await response.json()).docs;
 }
 
+// Open Library can redirect to Internet Archive storage. Check each destination before fetching.
+const coverHosts = new Set(["covers.openlibrary.org", "uploads.mangadex.org", "s4.anilist.co", "archive.org"]);
+export async function fetchCover(address) {
+  let url = new URL(address);
+  const signal = AbortSignal.timeout(60_000);
+  for (let redirects = 0; redirects <= 5; redirects++) {
+    if (url.protocol !== "https:" || url.port || (!coverHosts.has(url.hostname) && !url.hostname.endsWith(".archive.org"))) {
+      throw Error("Unexpected cover address");
+    }
+    const response = await fetch(url, { headers, signal, redirect: "manual" });
+    if (![301, 302, 303, 307, 308].includes(response.status)) return response;
+    await response.body?.cancel();
+    const location = response.headers.get("location");
+    if (!location) throw Error("Missing cover address");
+    url = new URL(location, url);
+  }
+  throw Error("Too many cover redirects");
+}
+
 /**
  * Download covers that are not in the cache yet. Takes [file name, address] pairs and returns how many failed.
  * Covers that do not exist are remembered, so the next build does not ask again.
@@ -95,7 +114,7 @@ export async function saveCovers(covers, label) {
   const file = cache + "no-cover.json";
   const gone = new Set(existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : []);
   const failed = await runAll([...covers].filter(([name]) => !gone.has(name) && !existsSync(cache + name)), 5, async ([name, url]) => {
-    const response = await fetch(url, { headers, signal: AbortSignal.timeout(60_000) });
+    const response = await fetchCover(url);
     if (!response.ok && response.status !== 404) throw Error("No cover");
     const picture = response.ok && Buffer.from(await response.arrayBuffer());
     if (picture && await isCover(picture)) writeFileSync(cache + name, picture);
@@ -158,12 +177,12 @@ export async function lookUp(books) {
       return { cover: same.find(doc => doc.cover_i > 0)?.cover_i, subjects, triedTitle: true };
     });
 
-  const covers = new Set(books.map(book => known[keyOf(book)]?.cover).filter(id => id > 0));
+  const covers = new Set(books.map(book => known[keyOf(book)]?.cover).filter(id => Number.isSafeInteger(id) && id > 0));
   failed += await saveCovers([...covers].map(id => [id + ".jpg", `https://covers.openlibrary.org/b/id/${id}-L.jpg?default=false`]), "Covers");
 
   for (const book of books) {
     const { cover, subjects = [] } = known[keyOf(book)] ?? {};
-    if (cover && existsSync(cache + cover + ".jpg")) book.coverImage = `covers/${cover}.jpg`;
+    if (covers.has(cover) && existsSync(cache + cover + ".jpg")) book.coverImage = `covers/${cover}.jpg`;
     // Numbered volumes are nearly always comics, and those with a Japanese or Korean title are manga
     const volume = /\bvol(ume|\.)? ?\d/i.test(book.title);
     const asian = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}\p{Script=Hangul}]/u.test(book.title) && /\p{N}/u.test(book.title) && !/\bnovel\b/i.test(book.title);
