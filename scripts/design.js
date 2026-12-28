@@ -31,7 +31,7 @@ async function palette(cover) {
  * Move a color toward white or black until it reads well on every background color.
  * When no color can do that, the backgrounds move away from it. Returns both.
  */
-export function readable(ink, backs, need) {
+function readable(ink, backs, need) {
   const worst = (color, list) => Math.min(...list.map(back => contrast(color, back)));
   const [white, black] = [[255, 255, 255], [0, 0, 0]];
   const end = worst(white, backs) >= worst(black, backs) ? white : black;
