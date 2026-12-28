@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
+import { unbracketVolumes } from "./import.js";
 import { cache, chunks, headers, plain, runAll, saveCovers } from "./lookup.js";
 
 const asian = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}\p{Script=Hangul}]/u;
@@ -10,7 +11,7 @@ const asian = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}\p{Script=Ha
  * the other names "Sweat and Soap" and "Ase to sekken".
  */
 export function parseTitle(title) {
-  const text = title.normalize("NFKC").replace(/【[^】]*】|#[\d.]+-[\d.]+/g, " ").replace(/\((\d+)\)/g, " $1 ");
+  const text = unbracketVolumes(title.normalize("NFKC").replace(/【[^】]*】|#[\d.]+-[\d.]+/g, " "));
   const names = [];
   let bare = text.replace(/\[(?:webtoon|novel|manga)\]|\(novel\)/gi, "");
   for (let before; before !== bare;) {

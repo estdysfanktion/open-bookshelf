@@ -45,7 +45,6 @@ function copyPicture(from, to) {
 if (file) {
   const designs = readJson("art/spines.json") ?? {};
   for (const book of books) {
-    if (book.coverImage) copyPicture(book.coverImage.replace("covers/", "cache/"), book.coverImage);
     // Your own pictures win. art/ sits outside dist, so they survive every build.
     for (const kind of ["cover", "spine"]) {
       const picture = `art/${kind}s/${book.artName}.jpg`;
@@ -53,6 +52,7 @@ if (file) {
       copyPicture(picture, picture);
       book[kind + "Image"] = picture;
     }
+    if (book.coverImage?.startsWith("covers/")) copyPicture(book.coverImage.replace("covers/", "cache/"), book.coverImage);
     if (book.spineImage) continue;
     const design = designs[book.artName];
     if (design && !isDesign(design)) console.log(`The design for ${book.artName} in art/spines.json has a mistake. ${book.title} gets an automatic spine.`);

@@ -358,6 +358,8 @@ button.shelf-label:focus-visible {
 .modal-cover-fallback {
   width: 98px;
   height: 142px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
   border-radius: 4px;
   display: flex;
   align-items: center;
@@ -371,6 +373,8 @@ button.shelf-label:focus-visible {
 .modal-info {
   flex: 1;
   min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   padding-right: 16px;
 }
 

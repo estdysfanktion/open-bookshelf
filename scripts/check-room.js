@@ -6,20 +6,28 @@ import { resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { workspace } from "./fixtures/workspace.js";
 
-test("changing the light on a shelf with the cat", async t => {
+async function shelfPage(t, viewport, args, ready) {
   const cwd = workspace(t);
   execFileSync(process.execPath, [resolve("scripts/build.js")], { cwd });
   const dist = cwd + "/dist";
-  const { books } = JSON.parse(readFileSync(dist + "/data/books.json"));
-  const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+  const [book] = JSON.parse(readFileSync(dist + "/data/books.json")).books;
+  const browser = await chromium.launch({ args });
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 400, height: 640 }, reducedMotion: "reduce" });
-  await page.route("**/*", route => {
+  const page = await browser.newPage({ viewport, reducedMotion: "reduce" });
+  await page.route("**/*", async route => {
     const { pathname, hostname } = new URL(route.request().url());
     if (hostname !== "shelf.test") return route.abort();
-    if (pathname === "/data/books.json") return route.fulfill({ json: { books: books.slice(0, 1) } });
+    if (pathname === "/data/books.json") {
+      await ready;
+      return route.fulfill({ json: { books: [book] } });
+    }
     return route.fulfill({ path: dist + pathname });
   });
+  return { page, book };
+}
+
+test("changing the light on a shelf with the cat", async t => {
+  const { page, book } = await shelfPage(t, { width: 400, height: 640 }, ["--enable-unsafe-swiftshader"]);
   await page.addInitScript(spine => {
     // Count even cache hits, which need not make another network request.
     window.loads = 0;
@@ -38,10 +46,9 @@ test("changing the light on a shelf with the cat", async t => {
       if (text === "1 book") window.notes.push({ x, align: this.textAlign });
       return draw.call(this, text, x, ...rest);
     };
-  }, books[0].spineImage);
+  }, book.spineImage);
   await page.goto("https://shelf.test/index.html");
-  const book = page.locator(".has-room").getByRole("button", { name: books[0].title });
-  await book.waitFor({ timeout: 10000 });
+  await page.locator(".has-room").getByRole("button", { name: book.title }).waitFor({ timeout: 10000 });
   const loads = await page.evaluate(() => window.loads);
   assert.ok(loads > 0);
   const night = () => page.evaluate(() => document.body.classList.contains("night"));
@@ -55,5 +62,45 @@ test("changing the light on a shelf with the cat", async t => {
     const note = await page.evaluate(() => window.notes.at(-1));
     assert.equal(note?.align, "left");
     assert.ok(note.x < 200);
+  });
+});
+
+test("themed links and short-screen details", async t => {
+  const ready = Promise.withResolvers();
+  const { page, book } = await shelfPage(t, { width: 568, height: 320 }, ["--disable-webgl"], ready.promise);
+  Object.assign(book, { shelf: "fantasy", type: "Books", title: "Winter Atlas ".repeat(18), author: "Longname".repeat(12), coverImage: null });
+  await page.goto("https://shelf.test/index.html", { waitUntil: "domcontentloaded" });
+  const follow = hash => page.evaluate(hash => new Promise(resolve => {
+    addEventListener("hashchange", () => resolve(), { once: true });
+    location.hash = hash;
+  }), hash);
+  await follow("#themed/fantasy");
+  ready.resolve();
+  await page.locator(".shelf-label").waitFor();
+  await t.test("a link followed while books load opens the requested shelf", async () => {
+    assert.equal(new URL(page.url()).hash, "#themed/fantasy");
+    assert.equal(await page.locator("h2.shelf-label").textContent(), "Fantasy");
+  });
+  await t.test("filtering out the open shelf and resetting keeps the overview link", async () => {
+    await page.locator("#type-filter").selectOption("Manga");
+    assert.equal(new URL(page.url()).hash, "#themed");
+    await page.locator("#reset-btn").click();
+    assert.equal(await page.locator("button.shelf-label").textContent(), "Fantasy");
+  });
+  await t.test("an unknown shelf falls back to the overview link", async () => {
+    await follow("#themed/unknown");
+    assert.equal(new URL(page.url()).hash, "#themed");
+    assert.equal(await page.locator("button.shelf-label").textContent(), "Fantasy");
+  });
+  await t.test("long book details fit horizontally and scroll to the final row", async () => {
+    await page.keyboard.press("/");
+    await page.keyboard.press("Enter");
+    const card = page.getByRole("dialog");
+    await card.waitFor();
+    assert.ok((await page.locator("#modal-close").boundingBox()).y >= 0);
+    assert.ok(await card.evaluate(el => el.scrollWidth === el.clientWidth));
+    await card.evaluate(el => el.scrollTop = el.scrollHeight);
+    const last = await page.locator("#modal-meta dd").last().boundingBox();
+    assert.ok(last.y >= 0 && last.y + last.height <= page.viewportSize().height);
   });
 });

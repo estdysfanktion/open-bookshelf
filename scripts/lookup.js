@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import sharp from "sharp";
+import { unbracketVolumes } from "./import.js";
 
 // Kept outside dist so rebuilding is quick and does not ask Open Library again
 export const cache = "cache/";
@@ -8,7 +9,7 @@ export const headers = { "User-Agent": "open-bookshelf" };
 
 export const plain = text => text.normalize("NFKD").replace(/\p{M}/gu, "").normalize("NFKC").toLowerCase().replaceAll("×", " x ")
   .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-const withoutBrackets = title => title.replace(/\([^()]*\)|\[[^[\]]*\]/g, " ").trim();
+const withoutBrackets = title => unbracketVolumes(title).replace(/\([^()]*\)|\[[^[\]]*\]/g, " ").trim();
 // "Dune: Deluxe Edition (Dune, #1)" becomes "dune deluxe edition", and "Owl, Vol. 06: Home" becomes "owl 6 home"
 const fullTitle = title => plain(withoutBrackets(title)).replace(/ vol(?:ume)? (?=\d)/, " ").replace(/\b0+(?=\d)/g, "");
 // "owl 6" and "owl 6 home" are the same volume. "owl 6 home" and "owl 6 away" are not.
@@ -138,12 +139,14 @@ export async function lookUp(books) {
     group => "isbn:(" + group.map(book => book.isbn).join(" OR ") + ")",
     (book, docs) => {
       const doc = docs.find(doc => doc.isbn?.includes(book.isbn));
-      if (!doc) return;
+      if (!doc) return {}; // A completed search with no match can fall back to title.
       const edition = doc.editions?.docs.find(edition => edition.isbn?.includes(book.isbn));
       return { cover: edition?.cover_i ?? doc.cover_i, subjects: doc.subject };
     });
   failed += await searchAll(
     chunks(books.filter(book => {
+      // Leave failed ISBN requests uncached so the next build retries them.
+      if (book.isbn && !known[book.isbn]) return false;
       const { cover, triedTitle } = known[keyOf(book)] ?? {};
       return !cover && !triedTitle && shortTitle(book.title) && surname(book);
     }), 10),

@@ -45,6 +45,19 @@ test("a lookup only accepts the same volume by the same author", () => {
   assert.ok(sameBook({ title: "Salt: A Story", author: "Jo Reed" }, { title: "Salt", author_name: ["Jo Reed"] }));
 });
 
+test("bracketed volume numbers distinguish books during lookup", () => {
+  for (const title of ["Owl (4)", "Owl (Vol. 4)", "Owl [Volume 4]"]) {
+    const book = { title, author: "Ash" };
+    assert.ok(!sameBook(book, { title: "Owl (Vol. 5)", author_name: ["Ash"] }));
+    assert.ok(sameBook(book, { title: "Owl, Vol. 4", author_name: ["Ash"] }));
+  }
+});
+
+test("import keeps distinct volumes and groups editions of the same volume", () => {
+  const books = importBooks("Name,Author\nOwl (Vol. 4),Ash\nOwl (Vol. 5),Ash\nOwl 5,Ash", "notion");
+  assert.deepEqual(books.map(book => book.title), ["Owl (Vol. 4)", "Owl (Vol. 5)"]);
+});
+
 test("genres follow the majority of subjects", () => {
   assert.equal(genreOf(["Fiction", "Magic", "Fantasy fiction", "Mystery"]), "fantasy");
   assert.equal(genreOf(["Fiction", "History"]), "fiction");

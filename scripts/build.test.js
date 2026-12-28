@@ -5,6 +5,19 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { workspace } from "./fixtures/workspace.js";
 
+test("reusing a Notion import retries a failed ISBN search", t => {
+  const cwd = workspace(t);
+  writeFileSync(cwd + "/books.csv", "Name,Author,ISBN\nAtlas,Ash,1234567890");
+  const build = ["--import", resolve("scripts/fixtures/catalog.js"), resolve("scripts/build.js")];
+  const cover = () => JSON.parse(readFileSync(cwd + "/dist/data/books.json")).books[0].coverImage;
+  execFileSync(process.execPath, [...build, "books.csv", "notion", "--lookup"], {
+    cwd, env: { ...process.env, FAIL_ISBN: "1" },
+  });
+  assert.equal(cover(), undefined);
+  execFileSync(process.execPath, build, { cwd });
+  assert.equal(cover(), "covers/7.jpg");
+});
+
 test("Goodreads import through the published site files", async t => {
   const cwd = workspace(t);
   writeFileSync(cwd + "/books.csv", `Book Id,Title,Author,Exclusive Shelf,ISBN,Bookshelves
@@ -36,4 +49,10 @@ test("Goodreads import through the published site files", async t => {
     assert.equal(requests().missing, 0);
   });
   await t.test("unrelated artwork stays private", () => assert.ok(!existsSync(cwd + "/dist/art/covers/unused.jpg")));
+  await t.test("a custom cover replaces the downloaded file in the published site", () => {
+    writeFileSync(cwd + "/art/covers/1.jpg", readFileSync("examples/demo/cover-2.jpg"));
+    build();
+    assert.ok(existsSync(cwd + "/dist/art/covers/1.jpg"));
+    assert.ok(!existsSync(cwd + "/dist/covers/7.jpg"));
+  });
 });

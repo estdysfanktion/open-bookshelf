@@ -19,6 +19,11 @@ export function spineTitleOf(title) {
   return short.length > 40 && short.lastIndexOf(": ") > 0 ? short.slice(0, short.lastIndexOf(": ")) : short;
 }
 
+/** Keep standalone volume numbers like (9) or [Vol. 9] when removing series notes. */
+export function unbracketVolumes(title) {
+  return title.replace(/[(\[]\s*(?:vol(?:ume)?\.?|#)?\s*(\d+)\s*[)\]]/gi, " $1 ");
+}
+
 /**
  * Keep one copy when a library lists several editions of a book. A finished copy wins, then a rated one, then the latest.
  * Copies finished in different years are rereads and all stay.
@@ -27,8 +32,8 @@ function withoutDuplicates(entries) {
   const kept = [];
   for (const entry of entries) {
     const { book } = entry;
-    // Ignore the series in brackets, but not a volume number such as (9)
-    entry.key = `${book.title.replace(/\s*\((?!\d+\))[^()]*\)/g, "")}|${book.author}`
+    const title = unbracketVolumes(book.title).replace(/\s*\([^()]*\)/g, "");
+    entry.key = `${title}|${book.author}`
       .toLowerCase().replaceAll("×", " x ").replace(/\bvol(ume)?\b/g, "").replace(/[^\p{L}\p{N}|]+/gu, " ").replace(/ ?\| ?/, "|");
     const index = kept.findIndex(other => other.key === entry.key &&
       !(other.book.yearCompleted && book.yearCompleted && other.book.yearCompleted !== book.yearCompleted));

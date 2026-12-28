@@ -9,7 +9,7 @@ const THEMED_SHELVES = ["Classics", "Fantasy", "Mystery", "Science Fiction", "Hi
 }));
 const THEME_BY_ID = new Map(THEMED_SHELVES.map((t) => [t.id, t]));
 
-let allBooks = [];
+let allBooks;
 const state = {
   view: "year",          // "year" | "themed"
   themedMode: "grid",    // "grid" | "expanded"
@@ -61,9 +61,8 @@ function readHashRoute() {
     return;
   }
   if (raw.startsWith("themed/")) {
-    const slug = raw.slice("themed/".length);
     state.view = "themed";
-    state.focusedTheme = THEME_BY_ID.has(slug) ? slug : null;
+    state.focusedTheme = raw.slice("themed/".length);
   }
 }
 
@@ -200,7 +199,7 @@ function openTheme(id) {
 /** One compartment per theme, or all books of every theme, or only the opened theme. */
 function themeSections(shown) {
   const groups = Map.groupBy(shown, (book) => (THEME_BY_ID.has(book.shelf) ? book.shelf : "other"));
-  if (state.focusedTheme && !groups.has(state.focusedTheme)) {
+  if (state.focusedTheme !== null && !groups.has(state.focusedTheme)) {
     state.focusedTheme = null;
     writeHashRoute();
   }
@@ -247,6 +246,8 @@ function onBookClick(item) {
 }
 
 function render() {
+  // Wait for the library before deciding whether a linked shelf exists.
+  if (!allBooks) return;
   pullOut(null);
 
   // Sync view tabs active state
