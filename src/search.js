@@ -1,4 +1,5 @@
-const normalize = (text) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+// Fold common accents without erasing vowel signs or kana voicing marks.
+export const searchKey = text => text.normalize("NFKD").replace(/[\u0300-\u036f]/gu, "").normalize("NFC").toLowerCase();
 const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
 export function setupSearch(books, openDetails) {
@@ -42,7 +43,7 @@ export function setupSearch(books, openDetails) {
     const author = document.createElement("small");
     author.textContent = book.author;
     row.append(name, author);
-    return { book, row, key: normalize(book.title + " " + (book.author ?? "")) };
+    return { book, row, key: searchKey(book.title + " " + (book.author ?? "")) };
   });
 
   let matches = [];
@@ -79,7 +80,7 @@ export function setupSearch(books, openDetails) {
         if (row.offsetTop + row.offsetHeight >= list.scrollTop) visible.set(row, row.offsetTop - list.scrollTop);
       }
     }
-    const terms = normalize(input.value).trim().split(/\s+/);
+    const terms = searchKey(input.value).trim().split(/\s+/);
     matches = entries.filter(({ key }) => terms.every(term => key.includes(term)));
     list.replaceChildren(...matches.map(entry => entry.row));
     list.scrollTop = 0;
