@@ -56,3 +56,19 @@ test("Goodreads import through the published site files", async t => {
     assert.ok(!existsSync(cwd + "/dist/covers/7.jpg"));
   });
 });
+
+test("catalog IDs and volume locales cannot select files outside the cover cache", t => {
+  const cwd = workspace(t);
+  mkdirSync(cwd + "/cache");
+  writeFileSync(cwd + "/books.csv", "Title,Exclusive Shelf,ISBN,Bookshelves\nAtlas,read,123,\nTower 1,read,456,manga");
+  writeFileSync(cwd + "/private.jpg", "private");
+  writeFileSync(cwd + "/private-1.jpg", "private");
+  writeFileSync(cwd + "/cache/books.json", JSON.stringify({ 123: { cover: "../private" }, 456: {} }));
+  writeFileSync(cwd + "/cache/manga.json", JSON.stringify({
+    Tower: { id: 1, volumes: [{ volume: 1, locale: "/../../private", url: "https://uploads.mangadex.org/a.jpg" }] },
+  }));
+  execFileSync(process.execPath, ["--import", resolve("scripts/fixtures/catalog.js"), resolve("scripts/build.js"),
+    "books.csv", "--lookup"], { cwd });
+  const { books } = JSON.parse(readFileSync(cwd + "/dist/data/books.json"));
+  assert.ok(books.every(book => !book.coverImage));
+});

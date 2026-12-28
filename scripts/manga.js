@@ -131,6 +131,8 @@ export async function lookUpManga(books) {
       const covers = (found.volumes ?? []).filter(cover => cover.volume === item.volume);
       const volume = [locale, "en", "ja"].map(wish => covers.find(cover => cover.locale === wish)).find(Boolean) ?? covers[0];
       const url = volume?.url ?? found.cover;
+      if (typeof url !== "string" || !Number.isSafeInteger(found.id) || found.id <= 0 ||
+          (volume && (typeof volume.locale !== "string" || !/^[a-zA-Z0-9-]+$/.test(volume.locale)))) continue;
       const extension = url.endsWith(".png") ? ".png" : ".jpg";
       item.file = `manga-${found.id}${volume ? `-${volume.locale}-${item.volume}` : ""}${extension}`;
       downloads.set(item.file, url);

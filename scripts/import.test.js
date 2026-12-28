@@ -92,3 +92,17 @@ test("spines use the author's name even when the export ends it with a symbol", 
   const [book] = importBooks("Title,Author,Exclusive Shelf\nAtlas,Mira Vale ★,read");
   assert.equal(book.spineAuthor, "Vale");
 });
+
+test("book IDs must be a single safe artwork name", () => {
+  for (const id of ["../other", "other\\file", "a%2fb"]) {
+    assert.throws(() => importBooks(`Book Id,Title,Exclusive Shelf\n${id},Atlas,read`), /Invalid Book Id/);
+  }
+});
+
+test("CSV errors report the line without disclosing private fields", () => {
+  assert.throws(() => importBooks("Title,Exclusive Shelf,Private Notes\nAtlas,read,private-marker,extra"), error => {
+    assert.match(error.message, /line 2/);
+    assert.doesNotMatch(error.stack + JSON.stringify(error), /private-marker/);
+    return true;
+  });
+});

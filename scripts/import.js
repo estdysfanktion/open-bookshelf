@@ -1,4 +1,4 @@
-import { parse } from "csv-parse/sync";
+import { CsvError, parse } from "csv-parse/sync";
 
 const colors = ["#29463c", "#8c3941", "#24456a", "#583954", "#a34f2b", "#253342", "#22645f", "#704824"];
 const genres = ["classics", "fantasy", "mystery", "science-fiction", "history", "poetry", "memoir", "romance", "horror", "comics", "fiction"];
@@ -49,10 +49,17 @@ function withoutDuplicates(entries) {
 export function importBooks(csv, source = "goodreads") {
   const notion = source === "notion";
   if (!notion && source !== "goodreads") throw Error("Choose goodreads or notion.");
-  const rows = parse(csv, {
-    bom: true, skip_empty_lines: true,
-    columns: headers => headers.map(key => key.trim().toLowerCase()),
-  });
+  let rows;
+  try {
+    rows = parse(csv, {
+      bom: true, skip_empty_lines: true,
+      columns: headers => headers.map(key => key.trim().toLowerCase()),
+    });
+  } catch (error) {
+    if (!(error instanceof CsvError)) throw error;
+    // The parser error can include the entire row, including private notes.
+    throw Error(`Invalid CSV near line ${error.lines}. Check quoting and column counts.`);
+  }
   const titleKey = notion && !("title" in (rows[0] ?? {})) ? "name" : "title";
   if (!rows.length || !(titleKey in rows[0]) || (!notion && !("exclusive shelf" in rows[0]))) {
     throw Error("Check the CSV headers and source against examples/" + source + ".csv");
@@ -63,6 +70,8 @@ export function importBooks(csv, source = "goodreads") {
   for (const row of rows) {
     const title = row[titleKey].trim();
     if (!title) continue;
+    const bookId = row["book id"]?.trim();
+    if (bookId && !/^[\p{L}\p{N}_-]+$/u.test(bookId)) throw Error("Invalid Book Id. Use letters, numbers, underscores or hyphens.");
     const author = (row.author || row.authors || "").trim();
     const date = row["date read"] || row.finished || row["year completed"] || "";
     const year = date.match(/\b(?:19|20)\d\d\b/)?.[0];
@@ -78,7 +87,7 @@ export function importBooks(csv, source = "goodreads") {
       id: String(entries.length + 1), title, author, status,
       isbn: (row.isbn13 || "").replace(/[^\dX]/gi, "") || (row.isbn || "").replace(/[^\dX]/gi, "") || undefined,
       // Names the pictures in art/covers and art/spines
-      artName: row["book id"]?.trim() || title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, ""),
+      artName: bookId || title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, ""),
       type: format.includes("audio") ? "Audiobook" : manga ? "Manga" : "Books",
       shelf: tags.find(tag => genres.includes(tag)) || (manga ? "comics" : "other"),
       yearCompleted: status === "Read" ? year : undefined,
