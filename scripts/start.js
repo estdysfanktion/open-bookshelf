@@ -24,7 +24,7 @@ const server = createServer(async (req, res) => {
   const file = path === "/" ? "/index.html" : path;
   if (
     req.headers.host !== "127.0.0.1:4173" ||
-    !/^\/(demo\/(?:cover|spine)-[0-9]+\.jpg|covers\/[\w-]+\.(?:jpg|png)|art\/(?:covers|spines)\/[^/\\]+\.jpg|index\.html|styles\.css|app\.js|search\.js|room\.js|spine\.js|fonts\/[\w-]+\.(?:css|woff2)|three\.(module|core)\.js|data\/books\.json)$/.test(
+    !/^\/(demo\/(?:cover|spine)-[0-9]+\.jpg|covers\/[\w-]+\.(?:jpg|png)|art\/(?:covers|spines)\/[^/\\]+\.jpg|index\.html|styles\.css|app\.js|search\.js|room\.js|spine\.js|import\.js|csv-parse-sync\.js|fonts\/[\w-]+\.(?:css|woff2)|three\.(module|core)\.js|data\/books\.json)$/.test(
       file,
     )
   ) {

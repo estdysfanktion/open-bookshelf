@@ -1,6 +1,7 @@
-import { pulledOut, pullOut, showShelves } from "./room.js?v=22";
-
+import { createImporter } from "./import.js";
+import { pulledOut, pullOut, showShelves } from "./room.js?v=23";
 import { setupSearch } from "./search.js?v=4";
+import { clothDesign, readableTextColor } from "./spine.js";
 
 const STATUS_ORDER = ["All", "Read", "Reading", "Want to Read", "On Hold", "Did Not Finish"];
 
@@ -25,6 +26,12 @@ const THEMED_SHELVES = [
 const THEME_BY_ID = new Map(THEMED_SHELVES.map(t => [t.id, t]));
 
 let allBooks;
+let initialBooks;
+let search;
+let importedLocally = false;
+let retryTimer;
+/** @type {Promise<ReturnType<typeof createImporter>> | undefined} */
+let browserImportPromise;
 const state = {
   view: "year", // "year" | "themed"
   themedMode: "grid", // "grid" | "expanded"
@@ -32,6 +39,7 @@ const state = {
   status: "All",
   type: "all",
   year: "all",
+  rating: null,
 };
 
 const countEl = document.getElementById("book-count");
@@ -39,6 +47,9 @@ const viewTabsWrap = document.getElementById("view-tabs");
 const statusWrap = document.getElementById("status-filters");
 const typeSelect = document.getElementById("type-filter");
 const yearSelect = document.getElementById("year-filter");
+const ratingFilter = /** @type {HTMLDetailsElement} */ (document.getElementById("rating-filter"));
+const ratingSummary = /** @type {HTMLElement} */ (ratingFilter.querySelector("summary"));
+const ratingOptions = ratingFilter.querySelector("div");
 const resetBtn = document.getElementById("reset-btn");
 const shelvesRoot = document.getElementById("shelves-root");
 const themeBar = document.getElementById("theme-bar");
@@ -52,6 +63,23 @@ const modalCoverWrap = document.getElementById("modal-cover-wrap");
 const modalTitle = document.getElementById("modal-title");
 const modalAuthor = document.getElementById("modal-author");
 const modalMeta = document.getElementById("modal-meta");
+
+const importBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("import-books"));
+const importDialog = /** @type {HTMLDialogElement | null} */ (
+  document.getElementById("import-dialog")
+);
+const importClose = /** @type {HTMLButtonElement | null} */ (
+  document.getElementById("import-close")
+);
+const importForm = /** @type {HTMLFormElement | null} */ (document.getElementById("import-form"));
+const importFile = /** @type {HTMLInputElement | null} */ (document.getElementById("import-file"));
+const importError = document.getElementById("import-error");
+const importSubmit = /** @type {HTMLButtonElement | null} */ (
+  document.getElementById("import-submit")
+);
+const importRestore = /** @type {HTMLButtonElement | null} */ (
+  document.getElementById("import-restore")
+);
 
 function getYearKey(book) {
   return book.yearCompleted || "No completion date";
@@ -124,6 +152,54 @@ function buildYearOptions() {
     yearSelect.appendChild(opt);
   }
 }
+
+function ratingLabel(value) {
+  if (value === null) return "All ratings";
+  if (value === 0) return "Unrated";
+  if (value === 1) return "1 star";
+  const stars = String(value).replace(/\.5$/, "½").replace(/\.75$/, "¾").replace(/\.25$/, "¼");
+  return `${stars} stars`;
+}
+
+function renderRatings(books) {
+  const counts = new Map();
+  for (const book of books) {
+    const rating = book.rating ?? 0;
+    counts.set(rating, (counts.get(rating) ?? 0) + 1);
+  }
+  const ratings = new Set([5, 4, 3, 2, 1, 0, ...allBooks.map(book => book.rating ?? 0)]);
+  ratingOptions.replaceChildren();
+  for (const value of [null, ...[...ratings].sort((a, b) => b - a)]) {
+    const label = ratingLabel(value);
+    const selected = state.rating === value;
+    if (selected) {
+      ratingSummary.textContent = value && Number.isInteger(value) ? "★".repeat(value) : label;
+      ratingSummary.setAttribute("aria-label", `Rating: ${label}`);
+    }
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(selected));
+    const count = document.createElement("span");
+    count.textContent = String(value === null ? books.length : (counts.get(value) ?? 0));
+    button.append(label, count);
+    button.onclick = () => {
+      state.rating = value;
+      ratingFilter.open = false;
+      ratingSummary.focus({ preventScroll: true });
+      render();
+    };
+    ratingOptions.append(button);
+  }
+}
+
+document.addEventListener("click", event => {
+  if (event.target instanceof Node && !ratingFilter.contains(event.target))
+    ratingFilter.open = false;
+});
+ratingFilter.addEventListener("focusout", event => {
+  if (event.relatedTarget instanceof Node && !ratingFilter.contains(event.relatedTarget))
+    ratingFilter.open = false;
+});
 
 function filteredBooks() {
   return allBooks.filter(b => {
@@ -305,10 +381,14 @@ function render() {
     btn.setAttribute("aria-pressed", String(label === state.status));
   }
 
-  const isFiltered = state.status !== "All" || state.type !== "all" || state.year !== "all";
+  const isFiltered =
+    state.status !== "All" || state.type !== "all" || state.year !== "all" || state.rating !== null;
   resetBtn.hidden = !isFiltered;
 
-  const shown = filteredBooks();
+  const matches = filteredBooks();
+  renderRatings(matches);
+  const shown =
+    state.rating === null ? matches : matches.filter(book => (book.rating ?? 0) === state.rating);
   countEl.textContent = `${shown.length} / ${allBooks.length} books`;
 
   const sections = state.view === "themed" ? themeSections(shown) : yearSections(shown);
@@ -464,6 +544,7 @@ resetBtn.addEventListener("click", () => {
   state.status = "All";
   state.type = "all";
   state.year = "all";
+  state.rating = null;
   typeSelect.value = "all";
   yearSelect.value = "all";
   statusWrap.firstElementChild.focus();
@@ -484,11 +565,126 @@ detailsDialog.addEventListener("click", e => {
 });
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
-    if (detailsDialog.open) return; // Native Escape restores focus to the opener.
+    if (ratingFilter.open) {
+      ratingFilter.open = false;
+      ratingSummary.focus();
+      return;
+    }
+    if (detailsDialog.open || importDialog?.open) return; // Native Escape restores focus to the opener.
     if (pulledOut()) pullOut(null);
     else if (state.view === "themed" && state.focusedTheme) {
       openTheme(null);
     }
+  }
+});
+
+/** Load a library into the shelves, filters and search dialog. */
+function loadBooks(books, { resetFilters = false } = {}) {
+  allBooks = books;
+  for (const book of allBooks) {
+    if (book.pageCount > 0)
+      book.spineWidthPx = Math.max(10, Math.min(96, Math.round(4 + 0.073 * book.pageCount)));
+  }
+  if (resetFilters) {
+    if (detailsDialog.open) closeModal();
+    state.status = "All";
+    state.type = "all";
+    state.year = "all";
+    state.rating = null;
+    state.focusedTheme = null;
+    /** @type {HTMLSelectElement} */ (typeSelect).value = "all";
+    /** @type {HTMLSelectElement} */ (yearSelect).value = "all";
+    writeHashRoute();
+  }
+  if (!search) search = setupSearch(allBooks, openModal);
+  else search.setBooks(allBooks);
+  buildStatusPills();
+  buildYearOptions();
+  render();
+}
+
+function getBrowserImporter() {
+  browserImportPromise ??= import(new URL("./csv-parse-sync.js", import.meta.url).href).then(
+    ({ parse, CsvError }) => createImporter({ parse, CsvError }),
+  );
+  return browserImportPromise;
+}
+
+/**
+ * Match offline CLI builds: cloth spines, readable fallback text, and no internal fields.
+ * @param {ReturnType<ReturnType<typeof createImporter>>} books
+ */
+function prepareBrowserBooks(books) {
+  return books.map(({ isbn: _isbn, artName: _artName, ...book }) => {
+    const spine = clothDesign(book);
+    const spineColor = spine.background[0];
+    return {
+      ...book,
+      spine,
+      spineColor,
+      textColor: readableTextColor(spineColor, book.textColor),
+    };
+  });
+}
+
+function showImportError(message) {
+  if (!importError) return;
+  importError.textContent = message;
+  importError.hidden = !message;
+}
+
+function closeImportDialog() {
+  importDialog?.close();
+}
+
+importBtn?.addEventListener("click", () => {
+  if (!importDialog) return;
+  showImportError("");
+  if (importFile) importFile.value = "";
+  if (importRestore) importRestore.hidden = !importedLocally || !initialBooks;
+  importDialog.showModal();
+});
+importClose?.addEventListener("click", closeImportDialog);
+importDialog?.addEventListener("click", e => {
+  if (e.target !== importDialog) return;
+  const rect = importDialog.getBoundingClientRect();
+  if (
+    e.clientX < rect.left ||
+    e.clientX > rect.right ||
+    e.clientY < rect.top ||
+    e.clientY > rect.bottom
+  )
+    closeImportDialog();
+});
+importRestore?.addEventListener("click", () => {
+  if (!initialBooks) return;
+  importedLocally = false;
+  loadBooks(initialBooks, { resetFilters: true });
+  closeImportDialog();
+  window.scrollTo({ top: 0, behavior: "instant" });
+});
+importForm?.addEventListener("submit", async e => {
+  e.preventDefault();
+  const file = importFile?.files?.[0];
+  if (!file) {
+    showImportError("Choose a CSV file.");
+    return;
+  }
+  const source = String(new FormData(importForm).get("source") || "goodreads");
+  showImportError("");
+  if (importSubmit) importSubmit.disabled = true;
+  try {
+    const [bytes, importBooks] = await Promise.all([file.arrayBuffer(), getBrowserImporter()]);
+    const prepared = prepareBrowserBooks(importBooks(bytes, source));
+    importedLocally = true;
+    clearTimeout(retryTimer);
+    loadBooks(prepared, { resetFilters: true });
+    closeImportDialog();
+    window.scrollTo({ top: 0, behavior: "instant" });
+  } catch (err) {
+    showImportError(err instanceof Error ? err.message : "Could not import CSV.");
+  } finally {
+    if (importSubmit) importSubmit.disabled = false;
   }
 });
 
@@ -499,19 +695,14 @@ async function init() {
     const res = await fetch("data/books.json", { cache: "no-cache" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    allBooks = data.books || [];
-    for (const book of allBooks) {
-      if (book.pageCount > 0)
-        book.spineWidthPx = Math.max(10, Math.min(96, Math.round(4 + 0.073 * book.pageCount)));
-    }
-    if (document.getElementById("search-books").disabled) setupSearch(allBooks, openModal);
-    buildStatusPills();
-    buildYearOptions();
-    render();
+    initialBooks = data.books || [];
+    if (importedLocally) return;
+    loadBooks(initialBooks);
   } catch (err) {
+    if (importedLocally) return;
     countEl.textContent = "Could not load the books.";
     console.error(err);
-    setTimeout(init, 5000);
+    retryTimer = setTimeout(init, 5000);
   }
 }
 

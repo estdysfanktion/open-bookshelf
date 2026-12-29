@@ -10,7 +10,7 @@
   <meta name="theme-color" content="#D9D1C5" />
   <!-- Fetch the books while app.js is still loading. app.js asks for the same file and gets this copy. -->
   <link rel="preload" href="data/books.json" as="fetch" crossorigin />
-  <link rel="stylesheet" href="styles.css?v=18" />
+  <link rel="stylesheet" href="styles.css?v=21" />
   <link rel="stylesheet" href="fonts/fonts.css" />
 </head>
 <body>
@@ -20,10 +20,13 @@
         <h1>Open Bookshelf</h1>
         <div class="count" id="book-count" aria-live="polite">Loading…</div>
       </div>
-      <button id="search-books" type="button" class="reset-btn" aria-haspopup="dialog" aria-keyshortcuts="/" disabled>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-        Search
-      </button>
+      <div class="topbar-actions">
+        <button id="import-books" type="button" class="reset-btn" aria-haspopup="dialog">Import CSV</button>
+        <button id="search-books" type="button" class="reset-btn" aria-haspopup="dialog" aria-keyshortcuts="/" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          Search
+        </button>
+      </div>
       <button id="lighting" type="button" aria-label="Switch to sunrise">Night</button>
       <nav class="view-tabs" id="view-tabs" role="group" aria-label="Bookshelf view">
         <button type="button" class="view-tab active" aria-pressed="true" data-view="year">By Year</button>
@@ -44,6 +47,10 @@
           <option value="all">All years</option>
         </select>
         <button type="button" id="reset-btn" class="reset-btn" hidden>Reset</button>
+        <details id="rating-filter">
+          <summary>All ratings</summary>
+          <div role="group" aria-label="Filter by exact rating"></div>
+        </details>
       </div>
     </div>
   </header>
@@ -64,6 +71,34 @@
     </div>
   </dialog>
 
-  <script src="app.js?v=22" type="module"></script>
+  <dialog id="import-dialog" class="modal-card import-dialog" aria-labelledby="import-title">
+    <button type="button" class="modal-close" id="import-close" aria-label="Close import">&times;</button>
+    <h2 id="import-title">Import CSV</h2>
+    <p class="import-note">Stays in this browser. Nothing is uploaded or sent anywhere.</p>
+    <form id="import-form" class="import-form">
+      <fieldset class="import-source">
+        <legend>Export source</legend>
+        <label class="import-option">
+          <input type="radio" name="source" value="goodreads" checked />
+          Goodreads
+        </label>
+        <label class="import-option">
+          <input type="radio" name="source" value="notion" />
+          Notion
+        </label>
+      </fieldset>
+      <label class="import-file">
+        <span>CSV file</span>
+        <input id="import-file" type="file" accept=".csv,text/csv" required />
+      </label>
+      <p id="import-error" class="import-error" role="alert" hidden></p>
+      <div class="import-actions">
+        <button type="submit" id="import-submit" class="pill active">Open on shelf</button>
+        <button type="button" id="import-restore" class="reset-btn" hidden>Back to original shelf</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js?v=25" type="module"></script>
 </body>
 </html>

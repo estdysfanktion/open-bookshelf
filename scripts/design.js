@@ -1,21 +1,17 @@
 import sharp from "sharp";
+import {
+  clothDesign,
+  contrast,
+  hex,
+  mix,
+  readableTextColor,
+  rgb,
+  seriesNumber,
+  vivid,
+} from "../src/spine.js";
 import { fonts } from "./fonts.js";
-import { plain } from "./lookup.js";
 
-const luminance = color => {
-  const [r, g, b] = color.map(value =>
-    value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4,
-  );
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-};
-export const contrast = (a, b) => {
-  const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
-  return (high + 0.05) / (low + 0.05);
-};
-export const rgb = hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16));
-const hex = color =>
-  "#" + color.map(value => Math.round(value).toString(16).padStart(2, "0")).join("");
-const mix = (a, b, part) => a.map((value, i) => value + (b[i] - value) * part);
+export { contrast, readableTextColor, rgb };
 
 /** Colors of a tiny copy of the cover. */
 async function pixels(cover, width, height) {
@@ -96,11 +92,6 @@ const anyStyle = [
 const capitals = new Set(["anton", "bebas-neue", "cinzel", "josefin-sans", "oswald"]);
 
 const cloth = new Set(["classics", "fantasy", "history", "poetry"]);
-const foils = [
-  [226, 190, 112],
-  [222, 222, 216],
-]; // Gold and silver
-const vivid = color => Math.max(...color) - Math.min(...color);
 
 /**
  * An automatic spine, made without an AI assistant. Classics, fantasy, history, poetry and books without a cover get
@@ -108,29 +99,10 @@ const vivid = color => Math.max(...color) - Math.min(...color);
  * Volumes of one series look alike.
  */
 export async function autoDesign(book, cover) {
-  const series = plain(
-    book.title.match(/\(([^()]*?),? #/)?.[1] ?? book.title.replace(/[\s,]*(?:vol\S* *)?\d.*$/i, ""),
-  );
-  const number = [...series].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)) >>> 0, 7);
   const colors = cover ? await palette(cover) : [rgb(book.spineColor)];
+  if (!cover || cloth.has(book.shelf)) return clothDesign(book, colors);
 
-  if (!cover || cloth.has(book.shelf)) {
-    const binding = number % 3;
-    const foil = foils[number % 2];
-    let back = colors.slice(0, 8).sort((a, b) => vivid(b) - vivid(a))[0];
-    while (contrast(foil, back) < 5.5) back = mix(back, [10, 10, 14], 0.1);
-    const font = ["eb-garamond", "cinzel", "playfair-display"][binding];
-    return {
-      style: "cloth",
-      binding,
-      font,
-      caps: font === "cinzel",
-      ink: hex(foil),
-      author: hex(foil),
-      background: [hex(back)],
-    };
-  }
-
+  const number = seriesNumber(book.title);
   const choice = styles[book.shelf] ?? anyStyle;
   const font = choice[number % choice.length];
   const back = colors[0];

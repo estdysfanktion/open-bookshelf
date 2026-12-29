@@ -71,13 +71,37 @@ test("changing the light on a shelf with the cat", async t => {
   });
 });
 
+test("phone controls stay put and rapid light switches honor the last tap", async t => {
+  const { page } = await shelfPage(t, { width: 390, height: 844 }, ["--disable-webgl"]);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("https://shelf.test/index.html");
+  await page.locator(".book-slot").waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  const controls = page.locator("#import-books, #search-books, #lighting");
+  const positions = () =>
+    controls.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().toJSON()));
+  const initial = await positions();
+  const light = page.locator("#lighting");
+  await light.click();
+  await page.waitForSelector("body:not(.night)");
+  assert.deepEqual(await positions(), initial);
+  await light.evaluate(button => {
+    if (!(button instanceof HTMLButtonElement)) throw new Error("Missing lighting button");
+    for (let i = 0; i < 5; i++) button.click();
+  });
+  await page.waitForSelector("html:not(.switching-light) body.night", { timeout: 3000 });
+  assert.equal(await light.textContent(), "Night");
+  assert.equal(await page.evaluate(() => localStorage.getItem("bookshelf-light")), "night");
+  assert.deepEqual(await positions(), initial);
+});
+
 test("year shelves sort newest first and combine year, format and status filters", async t => {
   const { page, book } = await shelfPage(t, { width: 1100, height: 800 }, ["--disable-webgl"]);
   const books = [
     { status: "Read", type: "Books", yearCompleted: "2021" },
-    { status: "Read", type: "Manga" },
+    { status: "Read", type: "Manga", rating: 4.75 },
     { status: "Read", type: "Books", yearCompleted: "2024" },
-    { status: "Reading", type: "Manga" },
+    { status: "Reading", type: "Manga", rating: 4 },
     { status: "Reading", type: "Books" },
   ].map((fields, i) => ({ ...book, yearCompleted: undefined, ...fields, id: String(i + 1) }));
   await page.route("**/data/books.json", route => route.fulfill({ json: { books } }));
@@ -91,9 +115,18 @@ test("year shelves sort newest first and combine year, format and status filters
   assert.equal(await count.textContent(), "3 / 5 books");
   await page.locator("#type-filter").selectOption("Manga");
   assert.equal(await count.textContent(), "2 / 5 books");
+  const ratings = page.locator("#rating-filter");
+  await ratings.locator("summary").click();
+  assert.equal(await ratings.getByText("4¾ stars").locator("span").textContent(), "1");
+  await ratings.getByText("4 stars", { exact: false }).click();
+  assert.equal(await count.textContent(), "1 / 5 books");
+  assert.deepEqual(await labels.allTextContents(), ["Reading"]);
   await page.locator("#status-filters button").filter({ hasText: "Reading" }).click();
   assert.equal(await count.textContent(), "1 / 5 books");
   assert.deepEqual(await labels.allTextContents(), ["Reading"]);
+  await page.locator("#reset-btn").click();
+  assert.equal(await count.textContent(), "5 / 5 books");
+  assert.equal(await ratings.locator("summary").textContent(), "All ratings");
 });
 
 test("themed links and short-screen details", async t => {
@@ -223,4 +256,85 @@ test("reduced motion and readable filter text in both lighting modes", async t =
     }
     await page.locator("#lighting").click();
   }
+});
+
+test("local browser import parses Goodreads and Notion CSVs, updates search, and restores the shelf", async t => {
+  const { page, book } = await shelfPage(t, { width: 1000, height: 800 }, ["--disable-webgl"]);
+  await page.goto("https://shelf.test/index.html");
+  await page.locator(".book-slot").waitFor();
+
+  // Goodreads Excel export with Windows-1252 punctuation, semicolon delimiter and bare ISBN formula
+  await page.locator("#import-books").click();
+  await page.locator("#import-dialog").waitFor();
+  await page.keyboard.press("/");
+  assert.equal(await page.locator("dialog[open]").count(), 1);
+  await page.locator("#import-file").setInputFiles({
+    name: "goodreads.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      'Title;Author;ISBN;Date Read;Exclusive Shelf\r\nCafé, noir;O\x92Neil;="012345678X";2025/02/10;read\r\n',
+      "latin1",
+    ),
+  });
+  await page.locator("#import-submit").click();
+  await page.locator("#import-dialog").waitFor({ state: "hidden" });
+  assert.equal(await page.locator("#book-count").textContent(), "1 / 1 books");
+  assert.equal(
+    await page.locator(".book-slot").first().getAttribute("aria-label"),
+    "Café, noir by O’Neil",
+  );
+  assert.deepEqual(await page.locator(".shelf-label").allTextContents(), ["2025"]);
+
+  // Search reflects the newly imported shelf
+  await page.keyboard.press("/");
+  assert.equal(await page.locator(".search-title").textContent(), "Café, noir");
+  await page.keyboard.press("Escape");
+
+  // Notion export replaces the shelf and resets active filters
+  await page.locator("#year-filter").selectOption("2025");
+  await page.locator("#import-books").click();
+  await page.locator('input[name="source"][value="notion"]').check();
+  await page.locator("#import-file").setInputFiles({
+    name: "notion.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "Name,Author,Status,Finished,Rating\nWinter Atlas,Mira Vale,Done,2024,⭐️⭐️⭐️½\nSalt,Jo Reed,Reading,,\n",
+      "utf8",
+    ),
+  });
+  await page.locator("#import-submit").click();
+  await page.locator("#import-dialog").waitFor({ state: "hidden" });
+  assert.equal(await page.locator("#book-count").textContent(), "2 / 2 books");
+  assert.deepEqual(await page.locator(".shelf-label").allTextContents(), ["2024", "Reading"]);
+
+  await page.locator("#rating-filter summary").click();
+  await page.locator("#rating-filter").getByText("3½ stars").click();
+  assert.equal(await page.locator("#book-count").textContent(), "1 / 2 books");
+  await page.locator("#reset-btn").click();
+
+  // Invalid CSV reports line error without disclosing private notes or replacing the shelf
+  await page.locator("#import-books").click();
+  await page.locator('input[name="source"][value="goodreads"]').check();
+  await page.locator("#import-file").setInputFiles({
+    name: "broken.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Title,Exclusive Shelf,Private Notes\nAtlas,read,secret-marker,extra\n"),
+  });
+  await page.locator("#import-submit").click();
+  await page.locator("#import-error").waitFor();
+  const errorText = await page.locator("#import-error").textContent();
+  assert.match(errorText ?? "", /line 2/);
+  assert.doesNotMatch(errorText ?? "", /secret-marker/);
+  assert.equal(await page.locator("#book-count").textContent(), "2 / 2 books");
+
+  // Restoring brings back the original built shelf and its search entries
+  await page.locator("#import-restore").click();
+  assert.equal(await page.locator("#book-count").textContent(), "1 / 1 books");
+  assert.equal(
+    await page.locator(".book-slot").first().getAttribute("aria-label"),
+    `${book.title}${book.author ? ` by ${book.author}` : ""}`,
+  );
+  await page.keyboard.press("/");
+  assert.equal(await page.locator(".search-title").textContent(), book.title);
+  await page.keyboard.press("Escape");
 });

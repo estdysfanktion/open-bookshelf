@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { autoDesign, contrast, isDesign, legible, rgb } from "./design.js";
+import { autoDesign, isDesign, legible, readableTextColor } from "./design.js";
 import { copyFonts } from "./fonts.js";
 import { importBooks } from "./import.js";
 import { lookUp } from "./lookup.js";
@@ -89,10 +89,7 @@ if (file) {
 
 // Fallback covers and spines use the final background, which can change during design.
 for (const book of books) {
-  const background = rgb(book.spineColor);
-  if (contrast(background, rgb(book.textColor)) < 4.5) {
-    book.textColor = contrast(background, [0, 0, 0]) >= 4.5 ? "#000000" : "#ffffff";
-  }
+  book.textColor = readableTextColor(book.spineColor, book.textColor);
 }
 
 if (file && lookup) {
@@ -116,16 +113,18 @@ if (file && lookup) {
 
 copyFonts("dist/fonts/");
 mkdirSync("dist/data", { recursive: true });
-for (const name of ["styles.css", "app.js", "room.js", "search.js", "spine.js"])
-  copyFileSync("src/" + name, "dist/" + name);
+for (const name of ["styles.css", "app.js", "room.js", "search.js", "spine.js", "import.js"])
+  copyFileSync(`src/${name}`, `dist/${name}`);
 const safeTitle = title.replace(/[&<>]/g, letter => `&#${letter.charCodeAt(0)};`);
 writeFileSync(
   "dist/index.html",
   readFileSync("src/index.html", "utf8").replaceAll("Open Bookshelf", () => safeTitle),
 );
 for (const name of ["three.module.js", "three.core.js"])
-  copyFileSync("node_modules/three/build/" + name, "dist/" + name);
+  copyFileSync(`node_modules/three/build/${name}`, `dist/${name}`);
 copyFileSync("node_modules/three/LICENSE", "dist/three-LICENSE.txt");
+copyFileSync("node_modules/csv-parse/dist/esm/sync.js", "dist/csv-parse-sync.js");
+copyFileSync("node_modules/csv-parse/LICENSE", "dist/csv-parse-LICENSE.txt");
 writeFileSync(
   "dist/data/books.json",
   JSON.stringify({ books: books.map(({ isbn, artName, ...book }) => book) }, null, 2),

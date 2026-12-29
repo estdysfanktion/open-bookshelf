@@ -38,22 +38,24 @@ export function setupSearch(books, openDetails) {
   const preview = dialog.querySelector("section");
   const cover = preview.querySelector(".search-cover");
   const title = preview.querySelector(".search-title");
-  const entries = [...books]
-    .sort(
-      (a, b) =>
-        collator.compare(a.title, b.title) || collator.compare(a.author ?? "", b.author ?? ""),
-    )
-    .map((book, index) => {
-      const row = document.createElement("div");
-      row.id = "match-" + index;
-      row.setAttribute("role", "option");
-      const name = document.createElement("span");
-      name.textContent = book.title;
-      const author = document.createElement("small");
-      author.textContent = book.author;
-      row.append(name, author);
-      return { book, row, key: searchKey(book.title + " " + (book.author ?? "")) };
-    });
+  const buildEntries = list =>
+    [...list]
+      .sort(
+        (a, b) =>
+          collator.compare(a.title, b.title) || collator.compare(a.author ?? "", b.author ?? ""),
+      )
+      .map((book, index) => {
+        const row = document.createElement("div");
+        row.id = `match-${index}`;
+        row.setAttribute("role", "option");
+        const name = document.createElement("span");
+        name.textContent = book.title;
+        const author = document.createElement("small");
+        author.textContent = book.author;
+        row.append(name, author);
+        return { book, row, key: searchKey(`${book.title} ${book.author ?? ""}`) };
+      });
+  let entries = buildEntries(books);
 
   let matches = [];
   let selected;
@@ -187,11 +189,20 @@ export function setupSearch(books, openDetails) {
       event.metaKey ||
       event.ctrlKey ||
       event.altKey ||
-      document.getElementById("book-details").open ||
+      document.querySelector("dialog[open]") ||
       event.target.closest("input,textarea,select,[contenteditable]")
     )
       return;
     event.preventDefault();
     open();
   });
+
+  return {
+    setBooks(nextBooks) {
+      entries = buildEntries(nextBooks);
+      matches = [];
+      select(undefined);
+      if (dialog.open) filter();
+    },
+  };
 }

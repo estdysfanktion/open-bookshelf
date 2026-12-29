@@ -60,9 +60,9 @@ function lightRoom() {
   // Keep the sun in the shader's first light slot, but its shadow is invisible at night.
   sun.shadow.autoUpdate = !night;
   sun.shadow.needsUpdate = !sun.shadow.map;
-  sky.intensity = night ? 0.84 : 0.68;
+  sky.intensity = night ? 0.06 : 0.04;
   ambient.color.set(night ? "#bbceff" : "#fff1ec");
-  ambient.intensity = night ? 1.12 : 1.55;
+  ambient.intensity = night ? 1.38 : 1.76;
   // Only the colours change. Books keep their pictures, so nothing blinks or loads again.
   for (const cubby of shelves.cubbies) {
     if (!cubby.shown) continue;
@@ -86,17 +86,28 @@ addEventListener("load", () =>
   setTimeout(() => (window.requestIdleCallback ?? setTimeout)(rehearse), 1500),
 );
 
+let requestedNight = night;
+/** @type {ViewTransition | undefined} */
+let activeSweep;
+
 /** Switch the light. The new look opens as a circle from the button, in browsers that can do that. */
 lighting.addEventListener("click", () => {
   const page = document.documentElement;
+  requestedNight = !requestedNight;
   const change = () => {
-    night = !night;
+    // A skipped transition can still run its callback after the next tap.
+    if (night === requestedNight) return;
+    night = requestedNight;
     try {
       localStorage.setItem("bookshelf-light", night ? "night" : "sunrise");
     } catch {}
     setLighting();
     if (renderer) draw(performance.now()); // The browser takes its picture of the new look right after this
   };
+  if (activeSweep) {
+    activeSweep.skipTransition();
+    return change();
+  }
   if (!document.startViewTransition || calm.matches) return change();
   const button = lighting.getBoundingClientRect();
   const x = button.left + button.width / 2;
@@ -104,6 +115,7 @@ lighting.addEventListener("click", () => {
   const reach = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
   page.classList.add("switching-light");
   const sweep = document.startViewTransition(change);
+  activeSweep = sweep;
   sweep.ready
     .then(() =>
       page.animate(
@@ -117,7 +129,10 @@ lighting.addEventListener("click", () => {
       ),
     )
     .catch(() => {}); // Skipped, for example in a hidden tab: the light has still changed
-  sweep.finished.finally(() => page.classList.remove("switching-light"));
+  sweep.finished.finally(() => {
+    activeSweep = undefined;
+    page.classList.remove("switching-light");
+  });
 });
 
 const EYE = 1750; // Distance from the eye to the shelf front
@@ -136,7 +151,9 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 // ---------------------------------------------------------------- Light
 
+const shelfWidth = { value: 1 };
 const SUN_GLSL = /* glsl */ `
+uniform float shelfWidth;
 varying vec3 vPage;
 float grain(vec2 p) { return fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453); }
 float smoothNoise(vec2 p) {
@@ -144,20 +161,14 @@ float smoothNoise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(grain(i), grain(i + vec2(1, 0)), f.x), mix(grain(i + vec2(0, 1)), grain(i + vec2(1, 1)), f.x), f.y);
 }
-float pane(float x, float from, float to, float soft) { return smoothstep(from - soft, from + soft, x) - smoothstep(to - soft, to + soft, x); }
-/** Sunlight that made it through the window: panes, their bars, and some leaves outside. */
+// Sunlight enters from the left, broken up by leaves outside.
 float throughWindow(vec3 p) {
   vec2 q = p.xy - p.z * vec2(${(SUN.x / SUN.z).toFixed(4)}, ${(SUN.y / SUN.z).toFixed(4)});
   float down = -q.y + q.x * 0.34;
-  float row = floor(down / 1040.0);
-  float y = down - row * 1040.0;
-  float across = q.x - q.y * 0.42 + row * 430.0 + 90.0;
-  float x = mod(across, 900.0);
-  float light = (pane(x, 60.0, 385.0, 31.0) + pane(x, 425.0, 760.0, 31.0))
-    * (pane(y, 60.0, 440.0, 36.0) + pane(y, 482.0, 900.0, 36.0));
+  float across = q.x - q.y * 0.42 + 90.0;
   float leaves = smoothNoise(vec2(across, down) / 74.0) * 0.65 + smoothNoise(vec2(across + down, down - across) / 31.0) * 0.35;
-  float where = smoothstep(0.42, 0.72, smoothNoise(vec2(across, down) / 420.0 + 7.0));
-  return (0.12 + light*.88) * mix(1.0, smoothstep(0.36, 0.6, leaves), where * 0.9);
+  float sunlight = 1.0 - smoothstep(0.0, shelfWidth, q.x);
+  return 0.13 + 0.75 * sunlight * mix(0.32, 1.0, smoothstep(0.27, 0.68, leaves));
 }
 `;
 
@@ -170,6 +181,7 @@ function litMaterial(options, corners = "") {
     ...options,
   });
   material.onBeforeCompile = shader => {
+    shader.uniforms.shelfWidth = shelfWidth;
     shader.vertexShader =
       `varying vec3 vPage;\n${corners === "room" ? "attribute vec4 room; varying vec4 vRoom;" : ""}\n${shader.vertexShader}`.replace(
         "#include <project_vertex>",
@@ -1780,6 +1792,7 @@ function draw(now) {
   // As sharp as the screen, but never more than about 11 million pixels
   const sharp = Math.min(devicePixelRatio, 3, Math.sqrt(11e6 / (width * height)));
   if (picture.width !== width || picture.height !== height || picture.sharp !== sharp) {
+    shelfWidth.value = width;
     picture = { width, height, sharp };
     renderer.setPixelRatio(sharp);
     renderer.setSize(width, height);
