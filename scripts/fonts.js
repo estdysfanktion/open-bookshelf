@@ -2,8 +2,19 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 /** Spine fonts: name in the design, then the weight to use. */
 export const fonts = {
-  "bebas-neue": 400, anton: 400, oswald: 600, montserrat: 700, "josefin-sans": 600, inter: 700, "playfair-display": 700,
-  "eb-garamond": 600, cinzel: 700, "cormorant-garamond": 700, caveat: 700, pacifico: 400, bangers: 400,
+  "bebas-neue": 400,
+  anton: 400,
+  oswald: 600,
+  montserrat: 700,
+  "josefin-sans": 600,
+  inter: 700,
+  "playfair-display": 700,
+  "eb-garamond": 600,
+  cinzel: 700,
+  "cormorant-garamond": 700,
+  caveat: 700,
+  pacifico: 400,
+  bangers: 400,
 };
 
 /** Copy the fonts into the site, so visitors need no font service. The browser only downloads the ones it draws with. */

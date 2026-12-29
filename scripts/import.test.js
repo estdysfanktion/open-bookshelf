@@ -4,7 +4,9 @@ import { importBooks, spineTitleOf } from "./import.js";
 import { genreOf, sameBook } from "./lookup.js";
 
 test("Goodreads preserves quoted titles and excludes private text and custom shelves", () => {
-  const books = importBooks('\uFEFFTitle,Author,Date Read,Exclusive Shelf,Bookshelves,My Review,Private Notes,My Rating\n"Red, Blue",Ash,2024/03/01,read,"secret-club, fantasy","secret\nreview",secret,4');
+  const books = importBooks(
+    '\uFEFFTitle,Author,Date Read,Exclusive Shelf,Bookshelves,My Review,Private Notes,My Rating\n"Red, Blue",Ash,2024/03/01,read,"secret-club, fantasy","secret\nreview",secret,4',
+  );
   assert.equal(books[0].title, "Red, Blue");
   assert.equal(books[0].yearCompleted, "2024");
   assert.equal(books[0].shelf, "fantasy");
@@ -13,7 +15,10 @@ test("Goodreads preserves quoted titles and excludes private text and custom she
 });
 
 test("Notion accepts Name, skips empty records and omits page links", () => {
-  const books = importBooks('Name,Status,Finished,URL\nAtlas,Done,"May 9, 2023",private\n,Reading,,private', "notion");
+  const books = importBooks(
+    'Name,Status,Finished,URL\nAtlas,Done,"May 9, 2023",private\n,Reading,,private',
+    "notion",
+  );
   assert.equal(books.length, 1);
   assert.equal(books[0].status, "Read");
   assert.equal(books[0].yearCompleted, "2023");
@@ -26,7 +31,9 @@ test("wrong export or empty shelf fails before building", () => {
 });
 
 test("unfinished books and manga keep their own labels", () => {
-  const [dnf, manhwa] = importBooks("Title,Exclusive Shelf,Bookshelves,Binding\nAtlas,did-not-finish,,Paperback\nTower,read,manhwa,ebook");
+  const [dnf, manhwa] = importBooks(
+    "Title,Exclusive Shelf,Bookshelves,Binding\nAtlas,did-not-finish,,Paperback\nTower,read,manhwa,ebook",
+  );
   assert.equal(dnf.status, "Did Not Finish");
   assert.equal(dnf.type, "Books");
   assert.equal(manhwa.type, "Manga");
@@ -37,17 +44,33 @@ test("a lookup only accepts the same volume by the same author", () => {
   const book = { title: "Night Owl, Vol. 4: The Return (Night Owl, #4)", author: "Mira Vale" };
   assert.ok(sameBook(book, { title: "Night Owl Vol. 4 - The Return", author_name: ["Mira Vale"] }));
   assert.ok(sameBook(book, { title: "NIGHT OWL 04", author_name: ["Mira Vale"] }));
-  assert.ok(!sameBook(book, { title: "Night Owl, Vol. 4: Another Run", author_name: ["Mira Vale"] }));
+  assert.ok(
+    !sameBook(book, { title: "Night Owl, Vol. 4: Another Run", author_name: ["Mira Vale"] }),
+  );
   assert.ok(!sameBook(book, { title: "Night Owl 14", author_name: ["Mira Vale"] }));
   assert.ok(!sameBook(book, { title: "Night Owl", author_name: ["Mira Vale"] }));
   assert.ok(!sameBook(book, { title: "Night Owl Vol. 4: The Return", author_name: ["Jo Reed"] }));
-  assert.ok(sameBook(book, { title: "夜の梟 4", author_name: ["Mira Vale"], editions: { docs: [{ title: "Night Owl, Vol. 4: The Return" }] } }));
-  assert.ok(sameBook({ title: "Salt: A Story", author: "Jo Reed" }, { title: "Salt", author_name: ["Jo Reed"] }));
+  assert.ok(
+    sameBook(book, {
+      title: "夜の梟 4",
+      author_name: ["Mira Vale"],
+      editions: { docs: [{ title: "Night Owl, Vol. 4: The Return" }] },
+    }),
+  );
+  assert.ok(
+    sameBook(
+      { title: "Salt: A Story", author: "Jo Reed" },
+      { title: "Salt", author_name: ["Jo Reed"] },
+    ),
+  );
 });
 
 test("import and cover matching keep distinct Hindi and Japanese titles", () => {
   const books = importBooks("Title,Author,Exclusive Shelf\nकल,Ash,read\nकला,Ash,read");
-  assert.deepEqual(books.map(book => book.title), ["कल", "कला"]);
+  assert.deepEqual(
+    books.map(book => book.title),
+    ["कल", "कला"],
+  );
   assert.ok(!sameBook(books[0], { title: "काल", author_name: ["Ash"] }));
   assert.ok(!sameBook({ title: "かき", author: "Ash" }, { title: "がき", author_name: ["Ash"] }));
 });
@@ -62,7 +85,10 @@ test("bracketed volume numbers distinguish books during lookup", () => {
 
 test("import keeps distinct volumes and groups editions of the same volume", () => {
   const books = importBooks("Name,Author\nOwl (Vol. 4),Ash\nOwl (Vol. 5),Ash\nOwl 5,Ash", "notion");
-  assert.deepEqual(books.map(book => book.title), ["Owl (Vol. 4)", "Owl (Vol. 5)"]);
+  assert.deepEqual(
+    books.map(book => book.title),
+    ["Owl (Vol. 4)", "Owl (Vol. 5)"],
+  );
 });
 
 test("genres follow the majority of subjects", () => {
@@ -76,7 +102,10 @@ test("spines leave out the series and long subtitles", () => {
   assert.equal(spineTitleOf("Owl [Vol. 1]"), "Owl 1");
   assert.equal(spineTitleOf("King of Envy (Kings of Sin, #5)"), "King of Envy");
   assert.equal(spineTitleOf("Lucia (Lucia (Novel), #2)"), "Lucia");
-  assert.equal(spineTitleOf("Owl/Fox: Best Friends, Vol. 4: The Long Way Back Home"), "Owl/Fox: Best Friends, Vol. 4");
+  assert.equal(
+    spineTitleOf("Owl/Fox: Best Friends, Vol. 4: The Long Way Back Home"),
+    "Owl/Fox: Best Friends, Vol. 4",
+  );
 });
 
 test("a book listed twice appears once, but rereads stay", () => {
@@ -91,10 +120,18 @@ Hare,Ash,read,2021/01/01,0
 Hare,Ash,read,2024/01/01,0
 花。(4) (Comics),Ash,read,2023/01/01,0
 花。(5) (Comics),Ash,read,2023/01/01,0`);
-  assert.deepEqual(books.map(book => [book.title, book.author, book.rating]), [
-    ["Owl (Night, #2)", "Ash", 4], ["Owl", "Reed", 3], ["Fox, Vol. 8", "Ash", undefined], ["Hare", "Ash", undefined], ["Hare", "Ash", undefined],
-    ["花。(4) (Comics)", "Ash", undefined], ["花。(5) (Comics)", "Ash", undefined],
-  ]);
+  assert.deepEqual(
+    books.map(book => [book.title, book.author, book.rating]),
+    [
+      ["Owl (Night, #2)", "Ash", 4],
+      ["Owl", "Reed", 3],
+      ["Fox, Vol. 8", "Ash", undefined],
+      ["Hare", "Ash", undefined],
+      ["Hare", "Ash", undefined],
+      ["花。(4) (Comics)", "Ash", undefined],
+      ["花。(5) (Comics)", "Ash", undefined],
+    ],
+  );
 });
 
 test("spines use the author's name even when the export ends it with a symbol", () => {
@@ -104,35 +141,53 @@ test("spines use the author's name even when the export ends it with a symbol", 
 
 test("book IDs must be a single safe artwork name", () => {
   for (const id of ["../other", "other\\file", "a%2fb"]) {
-    assert.throws(() => importBooks(`Book Id,Title,Exclusive Shelf\n${id},Atlas,read`), /Invalid Book Id/);
+    assert.throws(
+      () => importBooks(`Book Id,Title,Exclusive Shelf\n${id},Atlas,read`),
+      /Invalid Book Id/,
+    );
   }
 });
 
 test("CSV errors report the line without disclosing private fields", () => {
-  assert.throws(() => importBooks("Title,Exclusive Shelf,Private Notes\nAtlas,read,private-marker,extra"), error => {
-    assert.match(error.message, /line 2/);
-    assert.doesNotMatch(error.stack + JSON.stringify(error), /private-marker/);
-    return true;
-  });
+  assert.throws(
+    () => importBooks("Title,Exclusive Shelf,Private Notes\nAtlas,read,private-marker,extra"),
+    error => {
+      assert.match(error.message, /line 2/);
+      assert.doesNotMatch(error.stack + JSON.stringify(error), /private-marker/);
+      return true;
+    },
+  );
 });
 
 test("a blank Notion status uses the finish year, but an explicit status wins", () => {
-  const books = importBooks(`Name,Status,Finished
+  const books = importBooks(
+    `Name,Status,Finished
 Atlas,   ,2024
 Owl, In Progress ,2023
-Hare,unknown,2022`, "notion");
-  assert.deepEqual(books.map(b => [b.status, b.yearCompleted]), [
-    ["Read", "2024"], ["Reading", undefined], ["Want to Read", undefined],
-  ]);
+Hare,unknown,2022`,
+    "notion",
+  );
+  assert.deepEqual(
+    books.map(b => [b.status, b.yearCompleted]),
+    [
+      ["Read", "2024"],
+      ["Reading", undefined],
+      ["Want to Read", undefined],
+    ],
+  );
 });
 
 test("Goodreads spreadsheet ISBNs prefer ISBN13 and fall back to ISBN10", () => {
   const books = importBooks(`Title,Exclusive Shelf,ISBN13,ISBN,Binding,Bookshelves
 Atlas,read,"=""9781234567897""","=""123456789X""",Audio CD,"manga, science fiction, fantasy"
 Owl,read,"=""""","=""123456789X""",Paperback,web comic`);
-  assert.deepEqual(books.map(b => [b.isbn, b.type, b.shelf]), [
-    ["9781234567897", "Audiobook", "science-fiction"], ["123456789X", "Manga", "comics"],
-  ]);
+  assert.deepEqual(
+    books.map(b => [b.isbn, b.type, b.shelf]),
+    [
+      ["9781234567897", "Audiobook", "science-fiction"],
+      ["123456789X", "Manga", "comics"],
+    ],
+  );
 });
 
 test("invalid page counts use the same spine width as missing counts", () => {
@@ -144,7 +199,10 @@ test("invalid page counts use the same spine width as missing counts", () => {
 });
 
 test("Excel exports preserve Windows-1252 punctuation and bare ISBN formulas", () => {
-  const csv = Buffer.from('Title;Author;ISBN;Exclusive Shelf\r\nCafé, noir;O\x92Neil;="012345678X";read\r\n', "latin1");
+  const csv = Buffer.from(
+    'Title;Author;ISBN;Exclusive Shelf\r\nCafé, noir;O\x92Neil;="012345678X";read\r\n',
+    "latin1",
+  );
   const [book] = importBooks(csv);
   assert.equal(book.title, "Café, noir");
   assert.equal(book.author, "O’Neil");
@@ -157,4 +215,11 @@ test("Notion column names can contain commas in a semicolon export", () => {
   const [book] = importBooks(csv, "notion");
   assert.equal(book.title, "舞");
   assert.equal(book.yearCompleted, "2024");
+});
+
+test("ambiguous Notion headers cannot turn private notes into titles", () => {
+  const csv = "Notes;Name;Private,Name\nfoo;secret;end,Actual";
+  assert.throws(() => importBooks(csv, "notion"), /Ambiguous CSV headers/);
+  const [book] = importBooks('"Notes;Name;Private",Name\nfoo;secret;end,Actual', "notion");
+  assert.equal(book.title, "Actual");
 });

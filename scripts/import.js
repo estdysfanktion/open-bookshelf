@@ -1,28 +1,69 @@
 import { isUtf8 } from "node:buffer";
 import { CsvError, parse } from "csv-parse/sync";
 
-const colors = ["#29463c", "#8c3941", "#24456a", "#583954", "#a34f2b", "#253342", "#22645f", "#704824"];
-const genres = ["classics", "fantasy", "mystery", "science-fiction", "history", "poetry", "memoir", "romance", "horror", "comics", "fiction"];
+const colors = [
+  "#29463c",
+  "#8c3941",
+  "#24456a",
+  "#583954",
+  "#a34f2b",
+  "#253342",
+  "#22645f",
+  "#704824",
+];
+const genres = [
+  "classics",
+  "fantasy",
+  "mystery",
+  "science-fiction",
+  "history",
+  "poetry",
+  "memoir",
+  "romance",
+  "horror",
+  "comics",
+  "fiction",
+];
 
 function statusOf(value) {
   switch (value.toLowerCase()) {
-    case "read": case "finished": case "done": return "Read";
-    case "currently-reading": case "reading": case "in progress": return "Reading";
-    case "on hold": case "paused": case "on-hold": return "On Hold";
-    case "did-not-finish": case "did not finish": case "dnf": case "abandoned": return "Did Not Finish";
-    default: return "Want to Read";
+    case "read":
+    case "finished":
+    case "done":
+      return "Read";
+    case "currently-reading":
+    case "reading":
+    case "in progress":
+      return "Reading";
+    case "on hold":
+    case "paused":
+    case "on-hold":
+      return "On Hold";
+    case "did-not-finish":
+    case "did not finish":
+    case "dnf":
+    case "abandoned":
+      return "Did Not Finish";
+    default:
+      return "Want to Read";
   }
 }
 
 /** The title as printed on a spine: no series in brackets, and no subtitle if that makes it very long. */
 export function spineTitleOf(title) {
-  const short = unbracketVolumes(title).replace(/\s*(\([^()]*(\([^()]*\))?[^()]*\)|\[[^[\]]*\])/g, "").replace(/ +/g, " ").trim() || title;
-  return short.length > 40 && short.lastIndexOf(": ") > 0 ? short.slice(0, short.lastIndexOf(": ")) : short;
+  const short =
+    unbracketVolumes(title)
+      .replace(/\s*(\([^()]*(\([^()]*\))?[^()]*\)|\[[^[\]]*\])/g, "")
+      .replace(/ +/g, " ")
+      .trim() || title;
+  return short.length > 40 && short.lastIndexOf(": ") > 0
+    ? short.slice(0, short.lastIndexOf(": "))
+    : short;
 }
 
 /** Keep standalone volume numbers like (9) or [Vol. 9] when removing series notes. */
 export function unbracketVolumes(title) {
-  return title.replace(/[(\[]\s*(?:vol(?:ume)?\.?|#)?\s*(\d+)\s*[)\]]/gi, " $1 ");
+  return title.replace(/[([]\s*(?:vol(?:ume)?\.?|#)?\s*(\d+)\s*[)\]]/gi, " $1 ");
 }
 
 /**
@@ -35,11 +76,30 @@ function withoutDuplicates(entries) {
     const { book } = entry;
     const title = unbracketVolumes(book.title).replace(/\s*\([^()]*\)/g, "");
     entry.key = `${title}|${book.author}`
-      .normalize("NFC").toLowerCase().replaceAll("×", " x ").replace(/\bvol(ume)?\b/g, "").replace(/[^\p{L}\p{N}\p{M}|]+/gu, " ").replace(/ ?\| ?/, "|");
-    const index = kept.findIndex(other => other.key === entry.key &&
-      !(other.book.yearCompleted && book.yearCompleted && other.book.yearCompleted !== book.yearCompleted));
-    if (index < 0) { kept.push(entry); continue; }
-    const worth = ({ book, date }) => [["Reading", "Read"].indexOf(book.status), book.rating ? 1 : 0, Date.parse(date) || 0];
+      .normalize("NFC")
+      .toLowerCase()
+      .replaceAll("×", " x ")
+      .replace(/\bvol(ume)?\b/g, "")
+      .replace(/[^\p{L}\p{N}\p{M}|]+/gu, " ")
+      .replace(/ ?\| ?/, "|");
+    const index = kept.findIndex(
+      other =>
+        other.key === entry.key &&
+        !(
+          other.book.yearCompleted &&
+          book.yearCompleted &&
+          other.book.yearCompleted !== book.yearCompleted
+        ),
+    );
+    if (index < 0) {
+      kept.push(entry);
+      continue;
+    }
+    const worth = ({ book, date }) => [
+      ["Reading", "Read"].indexOf(book.status),
+      book.rating ? 1 : 0,
+      Date.parse(date) || 0,
+    ];
     const [now, before] = [worth(entry), worth(kept[index])];
     const differs = now.findIndex((value, i) => value !== before[i]);
     if (differs >= 0 && now[differs] > before[differs]) kept[index] = entry;
@@ -53,18 +113,30 @@ export function importBooks(csv, source = "goodreads") {
   if (Buffer.isBuffer(csv)) {
     csv = isUtf8(csv) ? csv.toString() : new TextDecoder("windows-1252").decode(csv);
   }
-  // Match a whole title column, ignoring separators inside quoted extra headers.
-  const header = csv.trimStart().split(/[\r\n]/, 1)[0].replace(/"[^"]*"/g, field =>
-    field.replaceAll(";", "_").slice(1, -1),
-  );
-  const titleColumn = notion ? /^(name|title)$/i : /^title$/i;
-  const semicolon =
-    header.includes(";") && header.split(";").some(key => titleColumn.test(key.trim()));
+  // A separator in a private column name can make both interpretations look valid.
+  function matchesHeader(delimiter) {
+    try {
+      const [header] = parse(csv, { bom: true, skip_empty_lines: true, delimiter, to: 1 });
+      const keys = header?.map(key => key.trim().toLowerCase()) ?? [];
+      return notion
+        ? keys.includes("name") || keys.includes("title")
+        : keys.includes("title") && keys.includes("exclusive shelf");
+    } catch (error) {
+      if (!(error instanceof CsvError)) throw error;
+      return false;
+    }
+  }
+  const semicolon = csv.includes(";") && matchesHeader(";");
+  if (semicolon && matchesHeader(",")) {
+    throw Error("Ambiguous CSV headers. Quote column names containing commas or semicolons.");
+  }
   const delimiter = semicolon ? ";" : ",";
   let rows;
   try {
     rows = parse(csv, {
-      bom: true, skip_empty_lines: true, delimiter,
+      bom: true,
+      skip_empty_lines: true,
+      delimiter,
       columns: headers => headers.map(key => key.trim().toLowerCase()),
     });
   } catch (error) {
@@ -94,33 +166,57 @@ export function importBooks(csv, source = "goodreads") {
     const title = row[titleKey].trim();
     if (!title) continue;
     const bookId = row["book id"]?.trim();
-    if (bookId && !/^[\p{L}\p{N}_-]+$/u.test(bookId)) throw Error("Invalid Book Id. Use letters, numbers, underscores or hyphens.");
+    if (bookId && !/^[\p{L}\p{N}_-]+$/u.test(bookId))
+      throw Error("Invalid Book Id. Use letters, numbers, underscores or hyphens.");
     const author = (row.author || row.authors || "").trim();
     const date = row["date read"] || row.finished || row["year completed"] || "";
     const year = date.match(/\b(?:19|20)\d\d\b/)?.[0];
-    const status = statusOf(row[notion ? "status" : "exclusive shelf"]?.trim() || (year ? "read" : ""));
+    const status = statusOf(
+      row[notion ? "status" : "exclusive shelf"]?.trim() || (year ? "read" : ""),
+    );
     const format = (row.binding || row.type || "").toLowerCase();
-    const tags = (row[notion ? "genre" : "bookshelves"] || "").toLowerCase()
-      .split(",").map(tag => tag.trim().replaceAll(" ", "-"));
-    const manga = [format, ...tags].some(label => /^(manga|manhwa|manhua|webtoon|web[- ]comic)s?$/.test(label.trim()));
+    const tags = (row[notion ? "genre" : "bookshelves"] || "")
+      .toLowerCase()
+      .split(",")
+      .map(tag => tag.trim().replaceAll(" ", "-"));
+    const manga = [format, ...tags].some(label =>
+      /^(manga|manhwa|manhua|webtoon|web[- ]comic)s?$/.test(label.trim()),
+    );
     const pages = Number(row["number of pages"] || row.pages);
     const pageCount = Number.isSafeInteger(pages) && pages > 0 ? pages : undefined;
     const rating = Number(row["my rating"] || row.rating);
     const seed = [...title].reduce((n, c) => (31 * n + c.codePointAt(0)) >>> 0, 7);
-    entries.push({ date, book: {
-      id: String(entries.length + 1), title, author, status,
-      isbn: (row.isbn13 || "").replace(/[^\dX]/gi, "") || (row.isbn || "").replace(/[^\dX]/gi, "") || undefined,
-      // Names the pictures in art/covers and art/spines
-      artName: bookId || title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, ""),
-      type: format.includes("audio") ? "Audiobook" : manga ? "Manga" : "Books",
-      shelf: tags.find(tag => genres.includes(tag)) || (manga ? "comics" : "other"),
-      yearCompleted: status === "Read" ? year : undefined,
-      pageCount,
-      rating: rating >= 1 && rating <= 5 ? rating : undefined,
-      spineTitle: spineTitleOf(title), spineAuthor: author.split(/\s+/).findLast(part => /\p{L}/u.test(part)) ?? "",
-      spineWidthPx: 20 + Math.min(28, Math.round((pageCount ?? 250) / 22)),
-      spineHeightPx: 192 + seed % 66, spineColor: colors[seed % colors.length], textColor: "#fff5db",
-    } });
+    entries.push({
+      date,
+      book: {
+        id: String(entries.length + 1),
+        title,
+        author,
+        status,
+        isbn:
+          (row.isbn13 || "").replace(/[^\dX]/gi, "") ||
+          (row.isbn || "").replace(/[^\dX]/gi, "") ||
+          undefined,
+        // Names the pictures in art/covers and art/spines
+        artName:
+          bookId ||
+          title
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N}]+/gu, "-")
+            .replace(/^-|-$/g, ""),
+        type: format.includes("audio") ? "Audiobook" : manga ? "Manga" : "Books",
+        shelf: tags.find(tag => genres.includes(tag)) || (manga ? "comics" : "other"),
+        yearCompleted: status === "Read" ? year : undefined,
+        pageCount,
+        rating: rating >= 1 && rating <= 5 ? rating : undefined,
+        spineTitle: spineTitleOf(title),
+        spineAuthor: author.split(/\s+/).findLast(part => /\p{L}/u.test(part)) ?? "",
+        spineWidthPx: 20 + Math.min(28, Math.round((pageCount ?? 250) / 22)),
+        spineHeightPx: 192 + (seed % 66),
+        spineColor: colors[seed % colors.length],
+        textColor: "#fff5db",
+      },
+    });
   }
   if (!entries.length) throw Error("No nonempty book titles found.");
   return withoutDuplicates(entries);
