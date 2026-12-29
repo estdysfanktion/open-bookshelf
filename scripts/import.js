@@ -75,12 +75,13 @@ export function importBooks(csv, source = "goodreads") {
     const author = (row.author || row.authors || "").trim();
     const date = row["date read"] || row.finished || row["year completed"] || "";
     const year = date.match(/\b(?:19|20)\d\d\b/)?.[0];
-    const status = statusOf((row[notion ? "status" : "exclusive shelf"] || (year ? "read" : "")).trim());
+    const status = statusOf(row[notion ? "status" : "exclusive shelf"]?.trim() || (year ? "read" : ""));
     const format = (row.binding || row.type || "").toLowerCase();
     const tags = (row[notion ? "genre" : "bookshelves"] || "").toLowerCase()
       .split(",").map(tag => tag.trim().replaceAll(" ", "-"));
     const manga = [format, ...tags].some(label => /^(manga|manhwa|manhua|webtoon|web[- ]comic)s?$/.test(label.trim()));
     const pages = Number(row["number of pages"] || row.pages);
+    const pageCount = Number.isSafeInteger(pages) && pages > 0 ? pages : undefined;
     const rating = Number(row["my rating"] || row.rating);
     const seed = [...title].reduce((n, c) => (31 * n + c.codePointAt(0)) >>> 0, 7);
     entries.push({ date, book: {
@@ -91,10 +92,10 @@ export function importBooks(csv, source = "goodreads") {
       type: format.includes("audio") ? "Audiobook" : manga ? "Manga" : "Books",
       shelf: tags.find(tag => genres.includes(tag)) || (manga ? "comics" : "other"),
       yearCompleted: status === "Read" ? year : undefined,
-      pageCount: Number.isSafeInteger(pages) && pages > 0 ? pages : undefined,
+      pageCount,
       rating: rating >= 1 && rating <= 5 ? rating : undefined,
       spineTitle: spineTitleOf(title), spineAuthor: author.split(/\s+/).findLast(part => /\p{L}/u.test(part)) ?? "",
-      spineWidthPx: 20 + Math.min(28, Math.round((pages > 0 ? pages : 250) / 22)),
+      spineWidthPx: 20 + Math.min(28, Math.round((pageCount ?? 250) / 22)),
       spineHeightPx: 192 + seed % 66, spineColor: colors[seed % colors.length], textColor: "#fff5db",
     } });
   }

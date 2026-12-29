@@ -106,3 +106,30 @@ test("CSV errors report the line without disclosing private fields", () => {
     return true;
   });
 });
+
+test("a blank Notion status uses the finish year, but an explicit status wins", () => {
+  const books = importBooks(`Name,Status,Finished
+Atlas,   ,2024
+Owl, In Progress ,2023
+Hare,unknown,2022`, "notion");
+  assert.deepEqual(books.map(b => [b.status, b.yearCompleted]), [
+    ["Read", "2024"], ["Reading", undefined], ["Want to Read", undefined],
+  ]);
+});
+
+test("Goodreads spreadsheet ISBNs prefer ISBN13 and fall back to ISBN10", () => {
+  const books = importBooks(`Title,Exclusive Shelf,ISBN13,ISBN,Binding,Bookshelves
+Atlas,read,"=""9781234567897""","=""123456789X""",Audio CD,"manga, science fiction, fantasy"
+Owl,read,"=""""","=""123456789X""",Paperback,web comic`);
+  assert.deepEqual(books.map(b => [b.isbn, b.type, b.shelf]), [
+    ["9781234567897", "Audiobook", "science-fiction"], ["123456789X", "Manga", "comics"],
+  ]);
+});
+
+test("invalid page counts use the same spine width as missing counts", () => {
+  const [missing, ...invalid] = importBooks("Name,Pages\nAtlas,\nOwl,1.5\nHare,Infinity", "notion");
+  for (const book of invalid) {
+    assert.equal(book.pageCount, undefined);
+    assert.equal(book.spineWidthPx, missing.spineWidthPx);
+  }
+});
