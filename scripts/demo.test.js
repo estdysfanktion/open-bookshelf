@@ -6,9 +6,26 @@ test("the public demo contains only display fields and local book art", () => {
   const root = new URL("../examples/", import.meta.url);
   const { books } = JSON.parse(readFileSync(new URL("demo/books.json", root), "utf8"));
   const allowed = new Set([
-    "id", "title", "author", "pageCount", "spineColor", "textColor", "spineTitle",
-    "spineAuthor", "status", "type", "yearCompleted", "spineHeightPx", "spineWidthPx",
-    "depth", "spineImage", "coverImage", "shelf", "group", "displayPosition", "spineTrim",
+    "id",
+    "title",
+    "author",
+    "pageCount",
+    "spineColor",
+    "textColor",
+    "spineTitle",
+    "spineAuthor",
+    "status",
+    "type",
+    "yearCompleted",
+    "spineHeightPx",
+    "spineWidthPx",
+    "depth",
+    "spineImage",
+    "coverImage",
+    "shelf",
+    "group",
+    "displayPosition",
+    "spineTrim",
   ]);
   assert.equal(new Set(books.map(book => book.id)).size, 48);
   for (const book of books) {
