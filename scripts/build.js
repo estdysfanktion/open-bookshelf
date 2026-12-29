@@ -38,7 +38,7 @@ if (file && !existsSync(file)) {
   process.exit(1);
 }
 const books = file
-  ? importBooks(readFileSync(file, "utf8"), source)
+  ? importBooks(readFileSync(file), source)
   : readJson("examples/demo/books.json").books;
 if (file) {
   mkdirSync("cache", { recursive: true });

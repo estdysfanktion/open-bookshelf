@@ -197,3 +197,29 @@ test("invalid page counts use the same spine width as missing counts", () => {
     assert.equal(book.spineWidthPx, missing.spineWidthPx);
   }
 });
+
+test("Excel exports preserve Windows-1252 punctuation and bare ISBN formulas", () => {
+  const csv = Buffer.from(
+    'Title;Author;ISBN;Exclusive Shelf\r\nCafé, noir;O\x92Neil;="012345678X";read\r\n',
+    "latin1",
+  );
+  const [book] = importBooks(csv);
+  assert.equal(book.title, "Café, noir");
+  assert.equal(book.author, "O’Neil");
+  assert.equal(book.isbn, "012345678X");
+  assert.equal(book.status, "Read");
+});
+
+test("Notion column names can contain commas in a semicolon export", () => {
+  const csv = "\uFEFFNotes, personal;Name;Finished\r\nprivate;舞;May 6, 2024\r\n";
+  const [book] = importBooks(csv, "notion");
+  assert.equal(book.title, "舞");
+  assert.equal(book.yearCompleted, "2024");
+});
+
+test("ambiguous Notion headers cannot turn private notes into titles", () => {
+  const csv = "Notes;Name;Private,Name\nfoo;secret;end,Actual";
+  assert.throws(() => importBooks(csv, "notion"), /Ambiguous CSV headers/);
+  const [book] = importBooks('"Notes;Name;Private",Name\nfoo;secret;end,Actual', "notion");
+  assert.equal(book.title, "Actual");
+});

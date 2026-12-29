@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { CsvError, parse } from "csv-parse/sync";
 
 const colors = [
@@ -109,15 +110,48 @@ function withoutDuplicates(entries) {
 export function importBooks(csv, source = "goodreads") {
   const notion = source === "notion";
   if (!notion && source !== "goodreads") throw Error("Choose goodreads or notion.");
+  if (Buffer.isBuffer(csv)) {
+    csv = isUtf8(csv) ? csv.toString() : new TextDecoder("windows-1252").decode(csv);
+  }
+  // A separator in a private column name can make both interpretations look valid.
+  function matchesHeader(delimiter) {
+    try {
+      const [header] = parse(csv, { bom: true, skip_empty_lines: true, delimiter, to: 1 });
+      const keys = header?.map(key => key.trim().toLowerCase()) ?? [];
+      return notion
+        ? keys.includes("name") || keys.includes("title")
+        : keys.includes("title") && keys.includes("exclusive shelf");
+    } catch (error) {
+      if (!(error instanceof CsvError)) throw error;
+      return false;
+    }
+  }
+  const semicolon = csv.includes(";") && matchesHeader(";");
+  if (semicolon && matchesHeader(",")) {
+    throw Error("Ambiguous CSV headers. Quote column names containing commas or semicolons.");
+  }
+  const delimiter = semicolon ? ";" : ",";
   let rows;
   try {
     rows = parse(csv, {
       bom: true,
       skip_empty_lines: true,
+      delimiter,
       columns: headers => headers.map(key => key.trim().toLowerCase()),
     });
   } catch (error) {
     if (!(error instanceof CsvError)) throw error;
+    // Some spreadsheets leave the quotes in ="012345678X" unescaped.
+    if (
+      error.code === "INVALID_OPENING_QUOTE" &&
+      "field" in error &&
+      error.field === "=" &&
+      (error.column === "isbn" || error.column === "isbn13")
+    ) {
+      const formula = new RegExp(`(^|${delimiter})="([0-9Xx-]*)"(?=${delimiter}|$)`, "gm");
+      const cleaned = csv.replace(formula, "$1$2");
+      if (cleaned !== csv) return importBooks(cleaned, source);
+    }
     // The parser error can include the entire row, including private notes.
     throw Error(`Invalid CSV near line ${error.lines}. Check quoting and column counts.`);
   }
