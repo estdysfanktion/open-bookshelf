@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { CsvError, parse } from "csv-parse/sync";
 
 const colors = ["#29463c", "#8c3941", "#24456a", "#583954", "#a34f2b", "#253342", "#22645f", "#704824"];
@@ -49,14 +50,36 @@ function withoutDuplicates(entries) {
 export function importBooks(csv, source = "goodreads") {
   const notion = source === "notion";
   if (!notion && source !== "goodreads") throw Error("Choose goodreads or notion.");
+  if (Buffer.isBuffer(csv)) {
+    csv = isUtf8(csv) ? csv.toString() : new TextDecoder("windows-1252").decode(csv);
+  }
+  // Match a whole title column, ignoring separators inside quoted extra headers.
+  const header = csv.trimStart().split(/[\r\n]/, 1)[0].replace(/"[^"]*"/g, field =>
+    field.replaceAll(";", "_").slice(1, -1),
+  );
+  const titleColumn = notion ? /^(name|title)$/i : /^title$/i;
+  const semicolon =
+    header.includes(";") && header.split(";").some(key => titleColumn.test(key.trim()));
+  const delimiter = semicolon ? ";" : ",";
   let rows;
   try {
     rows = parse(csv, {
-      bom: true, skip_empty_lines: true,
+      bom: true, skip_empty_lines: true, delimiter,
       columns: headers => headers.map(key => key.trim().toLowerCase()),
     });
   } catch (error) {
     if (!(error instanceof CsvError)) throw error;
+    // Some spreadsheets leave the quotes in ="012345678X" unescaped.
+    if (
+      error.code === "INVALID_OPENING_QUOTE" &&
+      "field" in error &&
+      error.field === "=" &&
+      (error.column === "isbn" || error.column === "isbn13")
+    ) {
+      const formula = new RegExp(`(^|${delimiter})="([0-9Xx-]*)"(?=${delimiter}|$)`, "gm");
+      const cleaned = csv.replace(formula, "$1$2");
+      if (cleaned !== csv) return importBooks(cleaned, source);
+    }
     // The parser error can include the entire row, including private notes.
     throw Error(`Invalid CSV near line ${error.lines}. Check quoting and column counts.`);
   }

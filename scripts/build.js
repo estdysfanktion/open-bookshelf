@@ -25,7 +25,7 @@ if (file && !existsSync(file)) {
   console.error(`Cannot find ${file}. Check the path, or run npm run demo for the sample shelf.`);
   process.exit(1);
 }
-const books = file ? importBooks(readFileSync(file, "utf8"), source) : readJson("examples/demo/books.json").books;
+const books = file ? importBooks(readFileSync(file), source) : readJson("examples/demo/books.json").books;
 if (file) {
   mkdirSync("cache", { recursive: true });
   writeFileSync("cache/last.json", JSON.stringify({ file, source, lookup, title }));
