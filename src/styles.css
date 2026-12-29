@@ -237,6 +237,7 @@ body {
   .shelves-root:not(.is-scrubbing) .book-slot.is-open {
     z-index: 2;
     min-width: var(--cover);
+    translate: var(--shift, 0) 0;
   }
 }
 

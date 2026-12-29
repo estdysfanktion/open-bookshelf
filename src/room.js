@@ -705,6 +705,7 @@ export function pullOut(item) {
     const zoom = EYE / (EYE - 90);
     const right = innerWidthOfPage() / 2 + (item.x + item.w * 0.2 + item.d - innerWidthOfPage() / 2) * zoom;
     item.shift = Math.min(3, innerWidthOfPage() - 14 - right);
+    if (renderer && !item.faceOut) item.button.style.setProperty("--shift", `${Math.min(0, item.shift)}px`);
     item.button.classList.add("is-open");
   }
   set(item, 1);
@@ -1117,7 +1118,11 @@ function start() {
     const page = Math.max(shelves.height, innerHeight);
     if (cameraTop(page, picture.height) !== picture.top) redraw();
   }, { passive: true });
-  // Phones may drop the picture while the page is in the background
+  // Release disposable resources before Three.js switches to the restored context.
+  renderer.domElement.addEventListener("webglcontextlost", () => {
+    for (const cubby of shelves.cubbies) hide(cubby);
+    for (const mesh of caseMeshes) mesh.geometry.dispose();
+  });
   renderer.domElement.addEventListener("webglcontextrestored", redraw);
 }
 

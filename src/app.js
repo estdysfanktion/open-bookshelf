@@ -1,4 +1,4 @@
-import { pulledOut, pullOut, showShelves } from "./room.js?v=21";
+import { pulledOut, pullOut, showShelves } from "./room.js?v=22";
 
 import { setupSearch } from "./search.js?v=4";
 
