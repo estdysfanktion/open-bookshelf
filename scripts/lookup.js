@@ -30,6 +30,10 @@ export function sameBook(book, doc) {
     (doc.author_name ?? []).some(name => plain(name).split(" ").includes(surname(book)));
 }
 
+function validSubjects(value) {
+  return Array.isArray(value) ? value.filter(subject => typeof subject === "string") : [];
+}
+
 // Ties go to the genre listed first
 const patterns = {
   comics: /comic|graphic novel|manga|manhwa|webtoon/,
@@ -160,7 +164,7 @@ export async function lookUp(books) {
       const doc = docs.find(doc => doc.isbn?.includes(book.isbn));
       if (!doc) return {}; // A completed search with no match can fall back to title.
       const edition = doc.editions?.docs.find(edition => edition.isbn?.includes(book.isbn));
-      return { cover: edition?.cover_i ?? doc.cover_i, subjects: doc.subject };
+      return { cover: edition?.cover_i ?? doc.cover_i, subjects: validSubjects(doc.subject) };
     });
   failed += await searchAll(
     chunks(books.filter(book => {
@@ -173,7 +177,7 @@ export async function lookUp(books) {
     (book, docs) => {
       // Remember misses as well, so the next build does not ask again
       const same = docs.filter(doc => sameBook(book, doc));
-      const subjects = [...known[keyOf(book)]?.subjects ?? [], ...same.flatMap(doc => doc.subject ?? [])];
+      const subjects = [...validSubjects(known[keyOf(book)]?.subjects), ...same.flatMap(doc => validSubjects(doc.subject))];
       return { cover: same.find(doc => doc.cover_i > 0)?.cover_i, subjects, triedTitle: true };
     });
 
@@ -181,7 +185,8 @@ export async function lookUp(books) {
   failed += await saveCovers([...covers].map(id => [id + ".jpg", `https://covers.openlibrary.org/b/id/${id}-L.jpg?default=false`]), "Covers");
 
   for (const book of books) {
-    const { cover, subjects = [] } = known[keyOf(book)] ?? {};
+    const { cover, subjects: saved } = known[keyOf(book)] ?? {};
+    const subjects = validSubjects(saved);
     if (covers.has(cover) && existsSync(cache + cover + ".jpg")) book.coverImage = `covers/${cover}.jpg`;
     // Numbered volumes are nearly always comics, and those with a Japanese or Korean title are manga
     const volume = /\bvol(ume|\.)? ?\d/i.test(book.title);
