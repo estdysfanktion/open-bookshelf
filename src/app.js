@@ -4,16 +4,31 @@ import { setupSearch } from "./search.js?v=4";
 
 const STATUS_ORDER = ["All", "Read", "Reading", "Want to Read", "On Hold", "Did Not Finish"];
 
-const THEMED_SHELVES = ["Classics", "Fantasy", "Mystery", "Science Fiction", "History", "Poetry", "Memoir", "Romance", "Horror", "Comics", "Fiction", "Other"].map((label) => ({
-  label, id: label.toLowerCase().replaceAll(" ", "-"), wall: "#a6a198",
+const THEMED_SHELVES = [
+  "Classics",
+  "Fantasy",
+  "Mystery",
+  "Science Fiction",
+  "History",
+  "Poetry",
+  "Memoir",
+  "Romance",
+  "Horror",
+  "Comics",
+  "Fiction",
+  "Other",
+].map(label => ({
+  label,
+  id: label.toLowerCase().replaceAll(" ", "-"),
+  wall: "#a6a198",
 }));
-const THEME_BY_ID = new Map(THEMED_SHELVES.map((t) => [t.id, t]));
+const THEME_BY_ID = new Map(THEMED_SHELVES.map(t => [t.id, t]));
 
 let allBooks;
 const state = {
-  view: "year",          // "year" | "themed"
-  themedMode: "grid",    // "grid" | "expanded"
-  focusedTheme: null,    // theme id when inspecting a single themed shelf
+  view: "year", // "year" | "themed"
+  themedMode: "grid", // "grid" | "expanded"
+  focusedTheme: null, // theme id when inspecting a single themed shelf
   status: "All",
   type: "all",
   year: "all",
@@ -43,7 +58,7 @@ function getYearKey(book) {
 }
 
 function sortYearKeys(keys) {
-  const years = keys.filter((k) => /^\d{4}$/.test(k)).sort((a, b) => Number(b) - Number(a));
+  const years = keys.filter(k => /^\d{4}$/.test(k)).sort((a, b) => Number(b) - Number(a));
   if (keys.includes("No completion date")) years.push("No completion date");
   return years;
 }
@@ -110,9 +125,8 @@ function buildYearOptions() {
   }
 }
 
-
 function filteredBooks() {
-  return allBooks.filter((b) => {
+  return allBooks.filter(b => {
     if (state.status !== "All" && b.status !== state.status) return false;
     if (state.type !== "all" && b.type !== state.type) return false;
     if (state.year !== "all" && getYearKey(b) !== state.year) return false;
@@ -133,7 +147,9 @@ function openModal(book) {
   if (book.coverImage) {
     const image = new Image();
     image.alt = "";
-    image.onload = () => { if (card.isConnected) card.replaceWith(image); };
+    image.onload = () => {
+      if (card.isConnected) card.replaceWith(image);
+    };
     image.src = book.coverImage;
   }
   const theme = THEME_BY_ID.get(book.shelf);
@@ -176,18 +192,24 @@ function sortThemeBooks(list) {
 /** One section per year. Books without a finish date are grouped by status instead. */
 function yearSections(shown) {
   const groups = Map.groupBy(shown, getYearKey);
-  return sortYearKeys([...groups.keys()]).flatMap((year) => {
+  return sortYearKeys([...groups.keys()]).flatMap(year => {
     const list = groups.get(year);
     if (/^\d{4}$/.test(year)) return [{ label: year, books: list, note: countText(list) }];
-    const byStatus = Map.groupBy(list, (book) => book.status);
-    return ["Reading", "On Hold", "Read", "Want to Read", "Did Not Finish"].filter((status) => byStatus.has(status)).map((status) => {
-      const books = byStatus.get(status);
-      return { label: status === "Read" ? "Read, no date" : status, books, note: countText(books) };
-    });
+    const byStatus = Map.groupBy(list, book => book.status);
+    return ["Reading", "On Hold", "Read", "Want to Read", "Did Not Finish"]
+      .filter(status => byStatus.has(status))
+      .map(status => {
+        const books = byStatus.get(status);
+        return {
+          label: status === "Read" ? "Read, no date" : status,
+          books,
+          note: countText(books),
+        };
+      });
   });
 }
 
-const countText = (list) => `${list.length} ${list.length === 1 ? "book" : "books"}`;
+const countText = list => `${list.length} ${list.length === 1 ? "book" : "books"}`;
 
 function openTheme(id) {
   const previous = state.focusedTheme;
@@ -196,7 +218,9 @@ function openTheme(id) {
   render();
   if (previous) {
     const label = THEME_BY_ID.get(previous)?.label;
-    [...shelvesRoot.querySelectorAll("button.shelf-label")].find(btn => btn.textContent === label)?.focus();
+    [...shelvesRoot.querySelectorAll("button.shelf-label")]
+      .find(btn => btn.textContent === label)
+      ?.focus();
     return;
   }
   themeBar.firstElementChild.focus();
@@ -205,13 +229,15 @@ function openTheme(id) {
 
 /** One compartment per theme, or all books of every theme, or only the opened theme. */
 function themeSections(shown) {
-  const groups = Map.groupBy(shown, (book) => (THEME_BY_ID.has(book.shelf) ? book.shelf : "other"));
+  const groups = Map.groupBy(shown, book => (THEME_BY_ID.has(book.shelf) ? book.shelf : "other"));
   if (state.focusedTheme !== null && !groups.has(state.focusedTheme)) {
     state.focusedTheme = null;
     writeHashRoute();
   }
   const single = !state.focusedTheme && state.themedMode === "grid";
-  return THEMED_SHELVES.filter((theme) => groups.has(theme.id) && (!state.focusedTheme || theme.id === state.focusedTheme)).map((theme) => ({
+  return THEMED_SHELVES.filter(
+    theme => groups.has(theme.id) && (!state.focusedTheme || theme.id === state.focusedTheme),
+  ).map(theme => ({
     label: theme.label,
     wall: theme.wall,
     books: sortThemeBooks(groups.get(theme.id)),
@@ -238,7 +264,10 @@ function renderThemeBar() {
     button("← All themes", false, () => openTheme(null));
     return;
   }
-  for (const [mode, text] of [["grid", "One shelf each"], ["expanded", "All books"]]) {
+  for (const [mode, text] of [
+    ["grid", "One shelf each"],
+    ["expanded", "All books"],
+  ]) {
     button(text, state.themedMode === mode, () => {
       state.themedMode = mode;
       render();
@@ -309,18 +338,22 @@ window.addEventListener("hashchange", () => {
 });
 
 // Track input modality so touch uses tap-to-reveal / horizontal finger-scrub while mouse keeps instant hover
-document.addEventListener("pointerdown", (e) => {
-  lastPointerType = e.pointerType || "mouse";
-}, { passive: true });
+document.addEventListener(
+  "pointerdown",
+  e => {
+    lastPointerType = e.pointerType || "mouse";
+  },
+  { passive: true },
+);
 
 // Mouse and keyboard: the book under the pointer, or in focus, comes out
-shelvesRoot.addEventListener("pointerover", (e) => {
+shelvesRoot.addEventListener("pointerover", e => {
   if (e.pointerType !== "touch") pullOut(e.target.shelfItem ?? null);
 });
-shelvesRoot.addEventListener("pointerleave", (e) => {
+shelvesRoot.addEventListener("pointerleave", e => {
   if (e.pointerType !== "touch") pullOut(null);
 });
-shelvesRoot.addEventListener("keydown", (event) => {
+shelvesRoot.addEventListener("keydown", event => {
   if (!event.target.shelfItem || event.altKey || event.ctrlKey || event.metaKey) return;
   const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
   if (!step) return;
@@ -328,17 +361,17 @@ shelvesRoot.addEventListener("keydown", (event) => {
   const books = [...shelvesRoot.querySelectorAll(".book-slot")].filter(button => button.shelfItem);
   books[books.indexOf(event.target) + step]?.focus();
 });
-shelvesRoot.addEventListener("focusin", (e) => {
+shelvesRoot.addEventListener("focusin", e => {
   if (e.target.matches(":focus-visible")) pullOut(e.target.shelfItem ?? null);
 });
-shelvesRoot.addEventListener("click", (e) => {
+shelvesRoot.addEventListener("click", e => {
   if (!e.target.shelfItem) return;
   if (e.detail === 0) openModal(e.target.shelfItem.book);
   else onBookClick(e.target.shelfItem);
 });
 
 // Tap anywhere outside an open book to smoothly tuck it back into the shelf
-document.addEventListener("click", (e) => {
+document.addEventListener("click", e => {
   if (pulledOut() && !e.target.closest(".book-slot") && !detailsDialog.open) {
     pullOut(null);
   }
@@ -350,50 +383,58 @@ let touchStartY = 0;
 let touchTracking = false;
 let touchScrubbing = false;
 
-shelvesRoot.addEventListener("touchstart", (e) => {
-  if (e.touches.length !== 1) {
-    touchTracking = false;
-    return;
-  }
-  const slot = e.target.closest(".book-slot");
-  if (!slot) {
-    touchTracking = false;
-    return;
-  }
-  lastPointerType = "touch";
-  touchStartX = e.touches[0].clientX;
-  touchStartY = e.touches[0].clientY;
-  touchTracking = true;
-  touchScrubbing = false;
-}, { passive: true });
-
-shelvesRoot.addEventListener("touchmove", (e) => {
-  if (!touchTracking || e.touches.length !== 1) return;
-  const t = e.touches[0];
-  const dx = Math.abs(t.clientX - touchStartX);
-  const dy = Math.abs(t.clientY - touchStartY);
-
-  if (!touchScrubbing) {
-    if (dy > 10 && dy >= dx) {
-      // Vertical page scroll: yield completely to native scrolling and tidy up any open book
+shelvesRoot.addEventListener(
+  "touchstart",
+  e => {
+    if (e.touches.length !== 1) {
       touchTracking = false;
-      pullOut(null);
       return;
     }
-    if (dx > 8 && dx > dy * 1.15) {
-      touchScrubbing = true;
-      suppressNextClick = true;
-      shelvesRoot.classList.add("is-scrubbing");
+    const slot = e.target.closest(".book-slot");
+    if (!slot) {
+      touchTracking = false;
+      return;
     }
-  }
+    lastPointerType = "touch";
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+    touchTracking = true;
+    touchScrubbing = false;
+  },
+  { passive: true },
+);
 
-  if (touchScrubbing) {
-    e.preventDefault();
-    const el = document.elementFromPoint(t.clientX, t.clientY);
-    const slot = el && el.closest(".book-slot");
-    if (slot) pullOut(slot.shelfItem);
-  }
-}, { passive: false });
+shelvesRoot.addEventListener(
+  "touchmove",
+  e => {
+    if (!touchTracking || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = Math.abs(t.clientX - touchStartX);
+    const dy = Math.abs(t.clientY - touchStartY);
+
+    if (!touchScrubbing) {
+      if (dy > 10 && dy >= dx) {
+        // Vertical page scroll: yield completely to native scrolling and tidy up any open book
+        touchTracking = false;
+        pullOut(null);
+        return;
+      }
+      if (dx > 8 && dx > dy * 1.15) {
+        touchScrubbing = true;
+        suppressNextClick = true;
+        shelvesRoot.classList.add("is-scrubbing");
+      }
+    }
+
+    if (touchScrubbing) {
+      e.preventDefault();
+      const el = document.elementFromPoint(t.clientX, t.clientY);
+      const slot = el && el.closest(".book-slot");
+      if (slot) pullOut(slot.shelfItem);
+    }
+  },
+  { passive: false },
+);
 
 function endTouchScrub() {
   if (touchScrubbing) {
@@ -419,7 +460,6 @@ yearSelect.addEventListener("change", () => {
   render();
 });
 
-
 resetBtn.addEventListener("click", () => {
   state.status = "All";
   state.type = "all";
@@ -431,12 +471,18 @@ resetBtn.addEventListener("click", () => {
 });
 
 modalClose.addEventListener("click", closeModal);
-detailsDialog.addEventListener("click", (e) => {
+detailsDialog.addEventListener("click", e => {
   if (e.target !== detailsDialog) return;
   const rect = detailsDialog.getBoundingClientRect();
-  if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) closeModal();
+  if (
+    e.clientX < rect.left ||
+    e.clientX > rect.right ||
+    e.clientY < rect.top ||
+    e.clientY > rect.bottom
+  )
+    closeModal();
 });
-document.addEventListener("keydown", (e) => {
+document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
     if (detailsDialog.open) return; // Native Escape restores focus to the opener.
     if (pulledOut()) pullOut(null);
@@ -455,7 +501,8 @@ async function init() {
     const data = await res.json();
     allBooks = data.books || [];
     for (const book of allBooks) {
-      if (book.pageCount > 0) book.spineWidthPx = Math.max(10, Math.min(96, Math.round(4 + .073 * book.pageCount)));
+      if (book.pageCount > 0)
+        book.spineWidthPx = Math.max(10, Math.min(96, Math.round(4 + 0.073 * book.pageCount)));
     }
     if (document.getElementById("search-books").disabled) setupSearch(allBooks, openModal);
     buildStatusPills();

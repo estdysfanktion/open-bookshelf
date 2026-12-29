@@ -5,7 +5,15 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 
-const types = { ".jpg": "image/jpeg", ".png": "image/png", ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".woff2": "font/woff2" };
+const types = {
+  ".jpg": "image/jpeg",
+  ".png": "image/png",
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".json": "application/json",
+  ".woff2": "font/woff2",
+};
 const server = createServer(async (req, res) => {
   let path;
   try {
@@ -14,12 +22,19 @@ const server = createServer(async (req, res) => {
     return res.writeHead(400).end();
   }
   const file = path === "/" ? "/index.html" : path;
-  if (req.headers.host !== "127.0.0.1:4173" || !/^\/(demo\/(?:cover|spine)-[0-9]+\.jpg|covers\/[\w-]+\.(?:jpg|png)|art\/(?:covers|spines)\/[^/\\]+\.jpg|index\.html|styles\.css|app\.js|search\.js|room\.js|spine\.js|fonts\/[\w-]+\.(?:css|woff2)|three\.(module|core)\.js|data\/books\.json)$/.test(file)) {
+  if (
+    req.headers.host !== "127.0.0.1:4173" ||
+    !/^\/(demo\/(?:cover|spine)-[0-9]+\.jpg|covers\/[\w-]+\.(?:jpg|png)|art\/(?:covers|spines)\/[^/\\]+\.jpg|index\.html|styles\.css|app\.js|search\.js|room\.js|spine\.js|fonts\/[\w-]+\.(?:css|woff2)|three\.(module|core)\.js|data\/books\.json)$/.test(
+      file,
+    )
+  ) {
     return res.writeHead(404).end();
   }
   try {
     const body = await readFile("dist" + file);
-    res.writeHead(200, { "Content-Type": types[extname(file)], "Cache-Control": "no-store" }).end(body);
+    res
+      .writeHead(200, { "Content-Type": types[extname(file)], "Cache-Control": "no-store" })
+      .end(body);
   } catch {
     res.writeHead(404).end();
   }
@@ -41,13 +56,19 @@ How should your spines look?
   const answer = await prompt.question("Type 1 or 2 and press Enter (2): ");
   prompt.close();
   writeFileSync(asked, "");
-  console.log(answer.trim() === "1" ? `
+  console.log(
+    answer.trim() === "1"
+      ? `
 Your shelf has automatic spines until the look-alikes are ready. Open an AI assistant that can
 work with files on this computer, such as Claude Code, Codex or Gemini CLI, in this folder. Tell it:
 
   Read SPINES.md and make look-alike spines for my books.
-` : "\nChanged your mind later? SPINES.md explains the look-alike spines.\n");
+`
+      : "\nChanged your mind later? SPINES.md explains the look-alike spines.\n",
+  );
 }
 
 await askAboutSpines();
-server.listen(4173, "127.0.0.1", () => console.log("Open http://127.0.0.1:4173 and press Ctrl+C here to stop."));
+server.listen(4173, "127.0.0.1", () =>
+  console.log("Open http://127.0.0.1:4173 and press Ctrl+C here to stop."),
+);

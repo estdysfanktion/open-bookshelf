@@ -4,8 +4,17 @@ import sharp from "sharp";
 import { autoDesign, contrast, isDesign, legible, rgb } from "./design.js";
 import { isCover } from "./lookup.js";
 
-const picture = (width, height, background) => sharp({ create: { width, height, channels: 3, background } }).jpeg().toBuffer();
-const book = { title: "Owl Winter, Vol. 3", author: "Mira Vale", shelf: "comics", spineColor: "#777777", textColor: "#777777" };
+const picture = (width, height, background) =>
+  sharp({ create: { width, height, channels: 3, background } })
+    .jpeg()
+    .toBuffer();
+const book = {
+  title: "Owl Winter, Vol. 3",
+  author: "Mira Vale",
+  shelf: "comics",
+  spineColor: "#777777",
+  textColor: "#777777",
+};
 
 test("title and author stay readable, whatever the colors are", async () => {
   const designs = [
@@ -24,9 +33,20 @@ test("title and author stay readable, whatever the colors are", async () => {
 });
 
 test("a mistake in a design is noticed", () => {
-  const design = { font: "anton", caps: true, ink: "#ffffff", author: "#ffffff", background: ["#000000"] };
+  const design = {
+    font: "anton",
+    caps: true,
+    ink: "#ffffff",
+    author: "#ffffff",
+    background: ["#000000"],
+  };
   assert.ok(isDesign(design));
-  for (const wrong of [{ font: "comic sans" }, { ink: "white" }, { background: "#000000" }, { art: { x: 2, y: 0, size: 0.3, place: "top" } }]) {
+  for (const wrong of [
+    { font: "comic sans" },
+    { ink: "white" },
+    { background: "#000000" },
+    { art: { x: 2, y: 0, size: 0.3, place: "top" } },
+  ]) {
     assert.equal(isDesign({ ...design, ...wrong }), false);
   }
 });
