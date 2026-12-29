@@ -4,12 +4,14 @@ Run on Node 22 from the repository root.
 
 ```sh
 npm ci
+for file in scripts/*.js src/*.js; do node --check "$file" || exit 1; done
 npm test
+npm run build -- demo
 npx --no-install playwright-core install --only-shell chromium
 npm run test:room
 ```
 
-On a minimal Linux runner add `--with-deps` to the browser install. After installation the checks run offline. Tests build in temporary folders with synthetic CSV data, stubbed catalog responses and public demo art. Chromium loads the generated site through intercepted requests. No server or GPU is required.
+On a minimal Linux runner add `--with-deps` to the browser install. After installation the checks run offline. The demo build replaces `dist/` with the public sample shelf. Tests build in temporary folders with synthetic CSV data, stubbed catalog responses and public demo art. Chromium loads the generated site through intercepted requests. No server or GPU is required.
 
 ## Evidence at d3072f7
 
