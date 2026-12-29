@@ -43,7 +43,9 @@ html {
 }
 
 .book-slot:focus-visible {
-  outline: 2px solid var(--ledge-ink);
+  outline: 2px solid white;
+  box-shadow: 0 0 0 4px black;
+  z-index: 3;
 }
 
 body {
@@ -230,11 +232,6 @@ body {
   transform-origin: left bottom;
 }
 
-/* A pulled-out book already shows where the keyboard is */
-.has-room .book-slot.is-open {
-  outline: none;
-}
-
 /* Finger: once a book is out, its whole cover can be tapped */
 @media (hover: none) {
   .shelves-root:not(.is-scrubbing) .book-slot.is-open {
@@ -257,9 +254,9 @@ button.shelf-label {
   cursor: pointer;
 }
 
-button.shelf-label:hover,
-button.shelf-label:focus-visible {
-  outline: none;
+button.shelf-label:focus-visible { outline: 2px solid var(--ledge-ink); outline-offset: -2px; }
+
+button.shelf-label:hover {
   box-shadow: inset 0 -1.5px 0 rgba(58, 54, 50, 0.45);
 }
 
@@ -285,32 +282,22 @@ button.shelf-label:focus-visible {
 /* ============================================================================
    Detail Modal (Sunlit Gallery Paper Card)
    ============================================================================ */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
+.modal-card::backdrop {
   background: rgba(42, 38, 34, 0.42);
   backdrop-filter: blur(5px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  z-index: 50;
-}
-
-.modal-backdrop[hidden] {
-  display: none;
 }
 
 .modal-card {
   background: var(--surface-elev);
   border: 1px solid var(--border);
   border-radius: 10px;
-  max-width: 470px;
-  max-height: 100%;
+  color: var(--text);
+  margin: auto;
+  max-width: min(470px, 100vw - 32px);
+  max-height: calc(100dvh - 32px);
   overflow-y: auto;
   width: 100%;
   padding: 22px;
-  position: relative;
   box-shadow:
     0 24px 60px rgba(42, 38, 34, 0.24),
     0 2px 8px rgba(42, 38, 34, 0.08);
@@ -442,7 +429,7 @@ button.shelf-label:focus-visible {
 }
 
 /* Library search */
-body:has(.library-search[open]) { overflow: hidden; }
+body:has(dialog[open]) { overflow: hidden; }
 .library-search {
   color-scheme: dark;
   color: #fff;
@@ -567,3 +554,7 @@ body:not(.night) :is(.view-tab,.count) { color: #26211f; }
 /* Switching the light: room.js opens the new look as a circle over the old one. */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 .switching-light * { transition: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .view-tab, .pill, .secondary-filters select, .reset-btn { transition: none; }
+}

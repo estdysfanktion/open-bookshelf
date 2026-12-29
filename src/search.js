@@ -64,6 +64,8 @@ export function setupSearch(books, openDetails) {
     preview.querySelector("p").textContent = book.author;
     preview.querySelector("small").textContent = [book.status, book.yearCompleted,
       book.pageCount && book.pageCount + " pages", book.rating].filter(Boolean).join(" · ");
+    cover.setAttribute("aria-label", "Open details for " + book.title + (book.author ? " by " + book.author : ""));
+    cover.style.color = book.textColor;
     cover.textContent = book.coverImage ? "" : book.title;
     cover.style.backgroundImage = book.coverImage ? `url("${book.coverImage}")` : "none";
     cover.style.backgroundSize = "cover";
@@ -155,7 +157,7 @@ export function setupSearch(books, openDetails) {
   });
   document.addEventListener("keydown", event => {
     if (event.key !== "/" || dialog.open || event.metaKey || event.ctrlKey || event.altKey ||
-        !document.getElementById("detail-backdrop").hidden || event.target.closest("input,textarea,select,[contenteditable]")) return;
+        document.getElementById("book-details").open || event.target.closest("input,textarea,select,[contenteditable]")) return;
     event.preventDefault();
     open();
   });
