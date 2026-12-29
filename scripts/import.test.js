@@ -45,6 +45,13 @@ test("a lookup only accepts the same volume by the same author", () => {
   assert.ok(sameBook({ title: "Salt: A Story", author: "Jo Reed" }, { title: "Salt", author_name: ["Jo Reed"] }));
 });
 
+test("import and cover matching keep distinct Hindi and Japanese titles", () => {
+  const books = importBooks("Title,Author,Exclusive Shelf\nकल,Ash,read\nकला,Ash,read");
+  assert.deepEqual(books.map(book => book.title), ["कल", "कला"]);
+  assert.ok(!sameBook(books[0], { title: "काल", author_name: ["Ash"] }));
+  assert.ok(!sameBook({ title: "かき", author: "Ash" }, { title: "がき", author_name: ["Ash"] }));
+});
+
 test("bracketed volume numbers distinguish books during lookup", () => {
   for (const title of ["Owl (4)", "Owl (Vol. 4)", "Owl [Volume 4]"]) {
     const book = { title, author: "Ash" };
@@ -65,6 +72,8 @@ test("genres follow the majority of subjects", () => {
 });
 
 test("spines leave out the series and long subtitles", () => {
+  assert.equal(spineTitleOf("Owl (Vol. 0)"), "Owl 0");
+  assert.equal(spineTitleOf("Owl [Vol. 1]"), "Owl 1");
   assert.equal(spineTitleOf("King of Envy (Kings of Sin, #5)"), "King of Envy");
   assert.equal(spineTitleOf("Lucia (Lucia (Novel), #2)"), "Lucia");
   assert.equal(spineTitleOf("Owl/Fox: Best Friends, Vol. 4: The Long Way Back Home"), "Owl/Fox: Best Friends, Vol. 4");

@@ -1,14 +1,15 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import sharp from "sharp";
+import { searchKey } from "../src/search.js";
 import { unbracketVolumes } from "./import.js";
 
 // Kept outside dist so rebuilding is quick and does not ask Open Library again
 export const cache = "cache/";
 export const headers = { "User-Agent": "open-bookshelf" };
 
-export const plain = text => text.normalize("NFKD").replace(/\p{M}/gu, "").normalize("NFKC").toLowerCase().replaceAll("×", " x ")
-  .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+export const plain = text => searchKey(text).replaceAll("×", " x ")
+  .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ").trim();
 const withoutBrackets = title => unbracketVolumes(title).replace(/\([^()]*\)|\[[^[\]]*\]/g, " ").trim();
 // "Dune: Deluxe Edition (Dune, #1)" becomes "dune deluxe edition", and "Owl, Vol. 06: Home" becomes "owl 6 home"
 const fullTitle = title => plain(withoutBrackets(title)).replace(/ vol(?:ume)? (?=\d)/, " ").replace(/\b0+(?=\d)/g, "");
