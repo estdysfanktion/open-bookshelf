@@ -1,7 +1,12 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { CsvError as BrowserCsvError, parse as browserParse } from "csv-parse/browser/esm/sync";
+import { createImporter } from "../src/import.js";
 import { importBooks, spineTitleOf } from "./import.js";
 import { genreOf, sameBook } from "./lookup.js";
+
+const browserImportBooks = createImporter({ parse: browserParse, CsvError: BrowserCsvError });
 
 test("Goodreads preserves quoted titles and excludes private text and custom shelves", () => {
   const books = importBooks(
@@ -222,4 +227,49 @@ test("ambiguous Notion headers cannot turn private notes into titles", () => {
   assert.throws(() => importBooks(csv, "notion"), /Ambiguous CSV headers/);
   const [book] = importBooks('"Notes;Name;Private",Name\nfoo;secret;end,Actual', "notion");
   assert.equal(book.title, "Actual");
+});
+
+test("browser CSV parser matches Node import on Goodreads, Notion and raw browser bytes", () => {
+  for (const [file, source] of [
+    ["examples/goodreads.csv", "goodreads"],
+    ["examples/notion.csv", "notion"],
+  ]) {
+    const raw = readFileSync(file);
+    const bytes = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+    const buffer = bytes.slice().buffer;
+    assert.deepEqual(browserImportBooks(bytes, source), importBooks(raw, source));
+    assert.deepEqual(browserImportBooks(buffer, source), importBooks(raw, source));
+  }
+
+  const excelBytes = new Uint8Array(
+    Buffer.from(
+      'Title;Author;ISBN;Exclusive Shelf\r\nCafé, noir;O\x92Neil;="012345678X";read\r\n',
+      "latin1",
+    ),
+  );
+  assert.deepEqual(browserImportBooks(excelBytes), importBooks(Buffer.from(excelBytes)));
+  assert.deepEqual(browserImportBooks(excelBytes.buffer), importBooks(Buffer.from(excelBytes)));
+
+  const bomNotion = new TextEncoder().encode(
+    "\uFEFFNotes, personal;Name;Finished\r\nprivate;舞;May 6, 2024\r\n",
+  );
+  assert.deepEqual(
+    browserImportBooks(bomNotion, "notion"),
+    importBooks(Buffer.from(bomNotion), "notion"),
+  );
+
+  assert.throws(
+    () => browserImportBooks("Notes;Name;Private,Name\nfoo;secret;end,Actual", "notion"),
+    /Ambiguous CSV headers/,
+  );
+  assert.throws(
+    () =>
+      browserImportBooks("Title,Exclusive Shelf,Private Notes\nAtlas,read,private-marker,extra"),
+    error => {
+      assert.ok(error instanceof Error);
+      assert.match(error.message, /line 2/);
+      assert.doesNotMatch(`${error.stack}${JSON.stringify(error)}`, /private-marker/);
+      return true;
+    },
+  );
 });

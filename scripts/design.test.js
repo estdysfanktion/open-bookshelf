@@ -1,6 +1,7 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import sharp from "sharp";
+import { clothDesign, readableTextColor } from "../src/spine.js";
 import { autoDesign, contrast, isDesign, legible, rgb } from "./design.js";
 import { isCover } from "./lookup.js";
 
@@ -59,4 +60,10 @@ test("volumes of one series share a font", async () => {
 test("tiny placeholder pictures are not covers", async () => {
   assert.equal(await isCover(await picture(60, 40, "#fff")), false);
   assert.equal(await isCover(await picture(98, 147, "#fff")), true);
+});
+
+test("browser cloth spines and fallback text contrast match coverless CLI builds", async () => {
+  assert.deepEqual(clothDesign(book), await autoDesign(book));
+  assert.equal(readableTextColor("#ffffff", "#fff5db"), "#000000");
+  assert.equal(readableTextColor("#111111", "#fff5db"), "#fff5db");
 });

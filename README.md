@@ -6,6 +6,10 @@ Turn a Goodreads or Notion export into a 3D bookshelf. Pull out a book to see it
 
 **You control where it lives.** Run it on your own computer or upload the finished site to your own hosting account. There is no shared service, sign-in, tracking or automatic sync. The lighting switch saves your choice of Night or Sunrise in this browser. The demo uses 48 books with sample reading statuses and dates. Your own books get spines drawn in the browser, and imports stay local unless you enable `--lookup`. The project remembers that choice when you reuse the last import.
 
+Use **Import CSV** to try a Goodreads or Notion export in the browser. The file stays on your device. Refresh the page or choose **Back to original shelf** to return to the original collection.
+
+**All ratings** shows exact ratings and counts for the current filters. A four-star selection excludes higher ratings. Fractional ratings appear separately, and **Unrated** shows books without a score.
+
 ## Try the sample shelf
 
 Install [Node.js 22 or newer](https://nodejs.org/) and [Git](https://git-scm.com/downloads). Open a terminal and run these commands one at a time.

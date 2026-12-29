@@ -1,5 +1,88 @@
-// Draws a book spine from its design. Automatic designs come from scripts/design.js and have a style: "cloth" or "cover".
+// Draws a book spine from its design. Automatic designs come from clothDesign or scripts/design.js and have a style: "cloth" or "cover".
 // Look-alike designs come from art/spines.json: colors, lettering and often a piece of the cover.
+import { searchKey } from "./search.js";
+
+/** @param {number[]} color */
+const luminance = color => {
+  const [r, g, b] = color.map(value =>
+    value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4,
+  );
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/**
+ * @param {number[]} a
+ * @param {number[]} b
+ */
+export const contrast = (a, b) => {
+  const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  return (high + 0.05) / (low + 0.05);
+};
+/** @param {string} value */
+export const rgb = value => [1, 3, 5].map(at => parseInt(value.slice(at, at + 2), 16));
+/** @param {number[]} color */
+export const hex = color =>
+  `#${color.map(value => Math.round(value).toString(16).padStart(2, "0")).join("")}`;
+/**
+ * @param {number[]} a
+ * @param {number[]} b
+ * @param {number} part
+ */
+export const mix = (a, b, part) => a.map((value, i) => value + (b[i] - value) * part);
+/** @param {number[]} color */
+export const vivid = color => Math.max(...color) - Math.min(...color);
+
+const foils = [
+  [226, 190, 112],
+  [222, 222, 216],
+]; // Gold and silver
+
+/**
+ * Stable hash of a book's series so volumes of one series share binding and lettering.
+ * @param {string} title
+ */
+export function seriesNumber(title) {
+  const base =
+    title.match(/\(([^()]*?),? #/)?.[1] ?? title.replace(/[\s,]*(?:vol\S* *)?\d.*$/i, "");
+  const series = searchKey(base)
+    .replaceAll("×", " x ")
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ")
+    .trim();
+  return [...series].reduce((sum, letter) => (sum * 31 + (letter.codePointAt(0) ?? 0)) >>> 0, 7);
+}
+
+/**
+ * Automatic cloth binding with foil lettering, usable offline without cover images.
+ * @param {{ title: string, spineColor: string }} book
+ * @param {number[][]} [colors]
+ */
+export function clothDesign(book, colors = [rgb(book.spineColor)]) {
+  const number = seriesNumber(book.title);
+  const binding = number % 3;
+  const foil = foils[number % 2];
+  let back = colors.slice(0, 8).sort((a, b) => vivid(b) - vivid(a))[0];
+  while (contrast(foil, back) < 5.5) back = mix(back, [10, 10, 14], 0.1);
+  const font = ["eb-garamond", "cinzel", "playfair-display"][binding];
+  return {
+    style: "cloth",
+    binding,
+    font,
+    caps: font === "cinzel",
+    ink: hex(foil),
+    author: hex(foil),
+    background: [hex(back)],
+  };
+}
+
+/**
+ * Pick readable fallback text color for a spine/card background.
+ * @param {string} spineColor
+ * @param {string} textColor
+ */
+export function readableTextColor(spineColor, textColor) {
+  const background = rgb(spineColor);
+  if (contrast(background, rgb(textColor)) >= 4.5) return textColor;
+  return contrast(background, [0, 0, 0]) >= 4.5 ? "#000000" : "#ffffff";
+}
 
 /** Split at the space that gives the most even halves. */
 function twoLines(text) {
