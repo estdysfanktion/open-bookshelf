@@ -24,9 +24,10 @@ export function parseTitle(title) {
   }
   const split = name => name.trim().match(/^(.*?\S)[\s,:]*(?:(?:vol(?:ume)?\.?|season|tome|band)\s*|#|\s|(?<=[^\w\s]))(\d+)(?:\s*:.*)?$/i);
   const series = name => (split(name)?.[1] ?? name).replace(/[\s,]+$/, "").trim();
+  const volume = split(bare)?.[2] ?? names.map(split).find(Boolean)?.[2];
   return {
     series: series(bare),
-    volume: Number(split(bare)?.[2] ?? names.map(split).find(Boolean)?.[2]) || undefined,
+    volume: volume === undefined ? undefined : Number(volume),
     names: names.map(series).filter(name => name && !asian.test(name) && !/edition$/i.test(name)),
   };
 }
@@ -79,8 +80,9 @@ async function volumeCovers({ id, romaji, native, english }) {
     if (!manga) continue;
     const covers = await getJson("https://api.mangadex.org/cover?" + new URLSearchParams({ "manga[]": manga.id, limit: "100" }));
     await sleep(700);
-    return covers.data.map(({ attributes: { volume, locale, fileName } }) =>
-      ({ volume: Number(volume), locale, url: `https://uploads.mangadex.org/covers/${manga.id}/${fileName}.512.jpg` }));
+    return covers.data.filter(({ attributes }) => String(attributes.volume ?? "").trim())
+      .map(({ attributes: { volume, locale, fileName } }) =>
+        ({ volume: String(volume), locale, url: `https://uploads.mangadex.org/covers/${manga.id}/${fileName}.512.jpg` }));
   }
   return [];
 }
@@ -117,6 +119,10 @@ export async function lookUpManga(books) {
   }
   for (const name of series.keys()) if (!failed) known[name] ??= {};
 
+  // Older caches stored both unnumbered covers and volume zero as numeric 0.
+  for (const { series, volume } of wanted) {
+    if (volume === 0 && known[series]?.volumes?.some(cover => cover.volume === 0)) delete known[series].volumes;
+  }
   failed += await runAll([...series.keys()].filter(name => known[name]?.id && !known[name].volumes), 3, async name => {
     known[name].volumes = await volumeCovers(known[name]);
     save();
@@ -128,7 +134,7 @@ export async function lookUpManga(books) {
     const found = known[item.series] ?? {};
     if (!item.book.coverImage && found.id) {
       const locale = /\p{Script=Hangul}/u.test(item.series) ? "ko" : asian.test(item.series) ? "ja" : "en";
-      const covers = (found.volumes ?? []).filter(cover => cover.volume === item.volume);
+      const covers = (found.volumes ?? []).filter(cover => cover.volume != null && Number(cover.volume) === item.volume);
       const volume = [locale, "en", "ja"].map(wish => covers.find(cover => cover.locale === wish)).find(Boolean) ?? covers[0];
       const url = volume?.url ?? found.cover;
       if (typeof url !== "string" || !Number.isSafeInteger(found.id) || found.id <= 0 ||
@@ -147,7 +153,7 @@ export async function lookUpManga(books) {
     if (found.id && novel) book.shelf = found.genres.includes("Fantasy") ? "fantasy" : "romance";
     if (found.id && !novel) [book.type, book.shelf] = ["Manga", "comics"];
     const english = (found.english ?? names[0] ?? found.romaji)?.replace(/。/g, "").trim();
-    if (asian.test(book.title) && english) book.title = book.spineTitle = english + (volume ? " " + volume : "");
+    if (asian.test(book.title) && english) book.title = book.spineTitle = english + (volume === undefined ? "" : " " + volume);
   }
   if (failed) console.log(failed + " manga requests failed. Run the same command again to retry just those.");
 }

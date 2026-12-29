@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bestMatch, parseTitle } from "./manga.js";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { workspace } from "./fixtures/workspace.js";
+import { bestMatch, lookUpManga, parseTitle } from "./manga.js";
 
 test("manga titles split into series, volume and other names", () => {
   assert.deepEqual(parseTitle("あせとせっけん 9 [Ase to sekken 9] (Sweat and Soap, #9)"), { series: "あせとせっけん", volume: 9, names: ["Sweat and Soap", "Ase to sekken"] });
@@ -27,4 +29,28 @@ test("manga that share a name are told apart by author, then by main title", () 
   assert.equal(bestMatch(["Owl"], "Someone Else", list).id, 1);
   assert.equal(bestMatch(["Owl"], "Someone Else", [manga(4, "Owl", "Jo Reed", 80)]), undefined);
   assert.equal(bestMatch(["Hare"], "Mira Vale", list), undefined);
+});
+
+test("volume zero keeps its number and skips unnumbered covers", async t => {
+  const cwd = process.cwd();
+  t.after(() => process.chdir(cwd));
+  process.chdir(workspace(t));
+  mkdirSync("cache");
+  const volumes = [{ volume: 0, locale: "ja", url: "https://uploads.mangadex.org/unknown.jpg" }];
+  writeFileSync("cache/manga.json", JSON.stringify({ 呪術廻戦: { id: 1, english: "Jujutsu Kaisen", volumes } }));
+  t.mock.method(globalThis, "fetch", async input => {
+    const url = String(input);
+    if (url.startsWith("https://api.mangadex.org/manga?")) {
+      return Response.json({ data: [{ id: "series", attributes: { links: { al: "1" } } }] });
+    }
+    if (url.startsWith("https://api.mangadex.org/cover?")) {
+      return Response.json({ data: [null, "0"].map(volume => ({ attributes: { volume, locale: "ja", fileName: volume + ".jpg" } })) });
+    }
+    assert.ok(url.endsWith("/0.jpg.512.jpg"));
+    return new Response(readFileSync("examples/demo/cover-1.jpg"));
+  });
+  const book = { title: "呪術廻戦 0" };
+  await lookUpManga([book]);
+  assert.equal(book.title, "Jujutsu Kaisen 0");
+  assert.equal(book.coverImage, "covers/manga-1-ja-0.jpg");
 });
