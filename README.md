@@ -104,7 +104,9 @@ art/covers/44767458.jpg
 art/spines/44767458.jpg
 ```
 
-For either source, use the `Book Id` if present. Otherwise, lowercase the original title, replace each run of characters other than letters and digits with a dash and trim outer dashes, as in `winter-atlas.jpg`. If you use an AI coding agent, this is a good job to hand over.
+For both Goodreads and Notion, a nonempty `Book Id` can contain only letters, numbers, underscores and hyphens. Other characters stop the import. If you see `Invalid Book Id`, correct the ID or clear that cell in a copy of the CSV.
+
+Use the ID exactly as written for the JPG filename, including capitalization. If the ID is blank or missing, lowercase the original title, replace each run of characters other than letters and digits with a dash and trim outer dashes, as in `winter-atlas.jpg`.
 
 ### Choose your spines
 
@@ -131,7 +133,7 @@ npm run build -- "/path/to/goodreads_library_export.csv"
 npm run build -- "/path/to/books.csv" notion
 ```
 
-**Check `dist/data/books.json` before sharing.** Anyone who can access the site can download the entire file, including titles, authors, ratings, completion years and reading status. Remove sensitive rows or columns from a copy of your CSV and rebuild if needed. Reviews, notes, account identifiers and page links have no dedicated import fields. Check for personal text inside the fields you keep.
+**Check `dist/data/books.json` before sharing.** Anyone who can access the site can download the entire file, including titles, authors, ratings, completion years and reading status. The filenames of custom covers and spines can also reveal book IDs or original titles. Remove sensitive rows or columns from a copy of your CSV and rebuild if needed. Reviews, notes, account identifiers and page links have no dedicated import fields. Check for personal text inside the fields you keep.
 
 After a successful build, choose one option.
 
