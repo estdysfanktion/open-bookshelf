@@ -72,3 +72,16 @@ test("catalog IDs and volume locales cannot select files outside the cover cache
   const { books } = JSON.parse(readFileSync(cwd + "/dist/data/books.json"));
   assert.ok(books.every(book => !book.coverImage));
 });
+
+test("fallback titles stay readable when a custom design changes the background", t => {
+  const cwd = workspace(t);
+  writeFileSync(cwd + "/books.csv", "Book Id,Title,Author,Exclusive Shelf\n1,Atlas,Ash,read");
+  mkdirSync(cwd + "/art");
+  writeFileSync(cwd + "/art/spines.json", JSON.stringify({
+    1: { font: "anton", caps: true, ink: "#000000", author: "#000000", background: ["#ffffff"] },
+  }));
+  execFileSync(process.execPath, [resolve("scripts/build.js"), "books.csv"], { cwd });
+  const [book] = JSON.parse(readFileSync(cwd + "/dist/data/books.json")).books;
+  assert.equal(book.spineColor, "#ffffff");
+  assert.equal(book.textColor, "#000000");
+});

@@ -4,13 +4,14 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium } from "playwright-core";
+import { contrast, rgb } from "./design.js";
 import { workspace } from "./fixtures/workspace.js";
 
-async function shelfPage(t, viewport, args, ready) {
+async function shelfPage(t, viewport, args, ready, count = 1) {
   const cwd = workspace(t);
   execFileSync(process.execPath, [resolve("scripts/build.js")], { cwd });
   const dist = cwd + "/dist";
-  const [book] = JSON.parse(readFileSync(dist + "/data/books.json")).books;
+  const books = JSON.parse(readFileSync(dist + "/data/books.json")).books.slice(0, count);
   const browser = await chromium.launch({ args });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport, reducedMotion: "reduce" });
@@ -19,11 +20,11 @@ async function shelfPage(t, viewport, args, ready) {
     if (hostname !== "shelf.test") return route.abort();
     if (pathname === "/data/books.json") {
       await ready;
-      return route.fulfill({ json: { books: [book] } });
+      return route.fulfill({ json: { books } });
     }
     return route.fulfill({ path: dist + pathname });
   });
-  return { page, book };
+  return { page, book: books[0], books };
 }
 
 test("changing the light on a shelf with the cat", async t => {
@@ -103,4 +104,63 @@ test("themed links and short-screen details", async t => {
     const last = await page.locator("#modal-meta dd").last().boundingBox();
     assert.ok(last.y >= 0 && last.y + last.height <= page.viewportSize().height);
   });
+});
+
+test("keyboard access to shelves, details and search", async t => {
+  const { page, books } = await shelfPage(t, { width: 1000, height: 800 }, ["--disable-webgl"], null, 48);
+  for (const book of books) assert.ok(contrast(rgb(book.spineColor), rgb(book.textColor)) >= 4.5, book.title);
+  await page.goto("https://shelf.test/index.html");
+  const slots = page.locator(".book-slot");
+  const focused = locator => locator.evaluate(el => el === document.activeElement);
+  await slots.first().focus();
+  await page.keyboard.press("ArrowRight");
+  assert.ok(await focused(slots.nth(1)));
+  const name = await slots.nth(1).getAttribute("aria-label");
+  assert.ok(books.some(book => name === book.title + " by " + book.author));
+  await page.keyboard.press("Enter");
+  assert.ok(await focused(page.locator("#modal-close")));
+  await page.keyboard.press("/");
+  assert.equal(await page.locator("dialog[open]").count(), 1);
+  await slots.first().evaluate(el => el.focus());
+  assert.ok(await focused(page.locator("#modal-close")));
+  await page.keyboard.press("Escape");
+  assert.ok(await focused(slots.nth(1)));
+  await page.keyboard.press("/");
+  const cover = page.locator(".search-cover");
+  assert.ok((await cover.getAttribute("aria-label")).includes(await page.locator(".search-title").textContent()));
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  assert.ok(await focused(slots.nth(1)));
+
+  await page.locator('[data-view="themed"]').press("Enter");
+  await page.locator("#theme-bar button").last().press("Space");
+  assert.ok(await focused(page.locator('#theme-bar [aria-pressed="true"]')));
+  assert.equal(await page.locator('button[aria-hidden="true"]').count(), 0);
+  const theme = page.locator("button.shelf-label").first();
+  await theme.press("Enter");
+  assert.ok(await focused(page.locator("#theme-bar button")));
+  await page.keyboard.press("Escape");
+  assert.ok(await focused(theme));
+});
+
+test("reduced motion and readable filter text in both lighting modes", async t => {
+  const { page } = await shelfPage(t, { width: 900, height: 600 }, ["--disable-webgl"]);
+  await page.goto("https://shelf.test/index.html");
+  await page.locator(".book-slot").waitFor();
+  for (let i = 0; i < 2; i++) {
+    const styles = await page.locator(".pill.active, .view-tab.active, select").evaluateAll(controls =>
+      controls.map(el => {
+        const { color, backgroundColor, transitionDuration } = getComputedStyle(el);
+        return { color, backgroundColor, transitionDuration };
+      }));
+    const channels = color => color.match(/[\d.]+/g).map(Number);
+    for (const style of styles) {
+      assert.equal(style.transitionDuration, "0s");
+      const [r, g, b, alpha = 1] = channels(style.backgroundColor);
+      // The translucent sunrise controls have dark text. Black behind them gives the lowest contrast.
+      const background = [r, g, b].map(value => value * alpha);
+      assert.ok(contrast(channels(style.color), background) >= 4.5, JSON.stringify(style));
+    }
+    await page.locator("#lighting").click();
+  }
 });

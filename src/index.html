@@ -10,7 +10,7 @@
   <meta name="theme-color" content="#D9D1C5" />
   <!-- Fetch the books while app.js is still loading. app.js asks for the same file and gets this copy. -->
   <link rel="preload" href="data/books.json" as="fetch" crossorigin />
-  <link rel="stylesheet" href="styles.css?v=16" />
+  <link rel="stylesheet" href="styles.css?v=17" />
   <link rel="stylesheet" href="fonts/fonts.css" />
 </head>
 <body>
@@ -25,9 +25,9 @@
         Search
       </button>
       <button id="lighting" type="button" aria-label="Switch to sunrise">Night</button>
-      <nav class="view-tabs" id="view-tabs" role="tablist" aria-label="Bookshelf view">
-        <button type="button" class="view-tab active" role="tab" aria-selected="true" data-view="year">By Year</button>
-        <button type="button" class="view-tab" role="tab" aria-selected="false" data-view="themed">Themed Shelves</button>
+      <nav class="view-tabs" id="view-tabs" role="group" aria-label="Bookshelf view">
+        <button type="button" class="view-tab active" aria-pressed="true" data-view="year">By Year</button>
+        <button type="button" class="view-tab" aria-pressed="false" data-view="themed">Themed Shelves</button>
       </nav>
     </div>
 
@@ -52,20 +52,18 @@
   <p class="empty-note" id="empty-note" hidden>No books match these filters.</p>
   <main id="shelves-root" class="shelves-root"></main>
 
-  <div id="detail-backdrop" class="modal-backdrop" hidden>
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <button type="button" class="modal-close" id="modal-close" aria-label="Close details">&times;</button>
-      <div class="modal-body">
-        <div class="modal-cover-wrap" id="modal-cover-wrap"></div>
-        <div class="modal-info">
-          <h2 id="modal-title"></h2>
-          <p class="modal-author" id="modal-author"></p>
-          <dl class="modal-meta" id="modal-meta"></dl>
-        </div>
+  <dialog id="book-details" class="modal-card" aria-labelledby="modal-title">
+    <button type="button" class="modal-close" id="modal-close" aria-label="Close details">&times;</button>
+    <div class="modal-body">
+      <div class="modal-cover-wrap" id="modal-cover-wrap" aria-hidden="true"></div>
+      <div class="modal-info">
+        <h2 id="modal-title"></h2>
+        <p class="modal-author" id="modal-author"></p>
+        <dl class="modal-meta" id="modal-meta"></dl>
       </div>
     </div>
-  </div>
+  </dialog>
 
-  <script src="app.js?v=19" type="module"></script>
+  <script src="app.js?v=20" type="module"></script>
 </body>
 </html>

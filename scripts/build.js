@@ -1,7 +1,7 @@
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { autoDesign, isDesign, legible } from "./design.js";
+import { autoDesign, contrast, isDesign, legible, rgb } from "./design.js";
 import { copyFonts } from "./fonts.js";
 import { importBooks } from "./import.js";
 import { lookUp } from "./lookup.js";
@@ -61,6 +61,14 @@ if (file) {
   }
 } else {
   cpSync("examples/demo", "dist/demo", { recursive: true, filter: path => !path.endsWith(".json") });
+}
+
+// Fallback covers and spines use the final background, which can change during design.
+for (const book of books) {
+  const background = rgb(book.spineColor);
+  if (contrast(background, rgb(book.textColor)) < 4.5) {
+    book.textColor = contrast(background, [0, 0, 0]) >= 4.5 ? "#000000" : "#ffffff";
+  }
 }
 
 if (file && lookup) {

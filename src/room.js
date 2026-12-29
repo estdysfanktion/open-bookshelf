@@ -19,7 +19,7 @@ try { night = localStorage.getItem("bookshelf-light") !== "sunrise"; } catch { /
 function setLighting() {
   document.body.classList.toggle("night", night);
   lighting.textContent = night ? "Night" : "Sunrise";
-  lighting.setAttribute("aria-label", night ? "Switch to sunrise" : "Switch to night");
+  lighting.setAttribute("aria-label", night ? "Night, switch to sunrise" : "Sunrise, switch to night");
   document.querySelector('meta[name="theme-color"]').content = night ? "#000000" : "#f3e5d0";
   lightRoom();
 }
@@ -889,7 +889,7 @@ export function showShelves(sections) {
     const ledge = document.createElement(onOpen ? "button" : cubby.first ? "h2" : "span");
     ledge.className = "shelf-label";
     ledge.textContent = cubby.section.label;
-    if (!cubby.first) ledge.setAttribute("aria-hidden", "true");
+    if (!cubby.first && !onOpen) ledge.setAttribute("aria-hidden", "true");
     if (onOpen) { ledge.type = "button"; ledge.addEventListener("click", onOpen); }
     Object.assign(ledge.style, { left: `${cubby.x}px`, top: `${cubby.y + cubby.h - top}px`, width: `${cubby.w}px`, height: `${BEAM}px` });
     parts.push(ledge);
@@ -909,7 +909,9 @@ export function showShelves(sections) {
     });
     parts.push(button);
   }
+  const focusedBook = document.activeElement.shelfItem?.book;
   root.replaceChildren(...parts);
+  if (focusedBook) parts.find(button => button.shelfItem?.book === focusedBook)?.focus();
   furnish();
 }
 
