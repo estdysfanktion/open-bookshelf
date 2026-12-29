@@ -1,5 +1,10 @@
 // Fold common accents without erasing vowel signs or kana voicing marks.
-export const searchKey = text => text.normalize("NFKD").replace(/[\u0300-\u036f]/gu, "").normalize("NFC").toLowerCase();
+export const searchKey = text =>
+  text
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/gu, "")
+    .normalize("NFC")
+    .toLowerCase();
 const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
 export function setupSearch(books, openDetails) {
@@ -33,18 +38,22 @@ export function setupSearch(books, openDetails) {
   const preview = dialog.querySelector("section");
   const cover = preview.querySelector(".search-cover");
   const title = preview.querySelector(".search-title");
-  const entries = [...books].sort((a, b) => collator.compare(a.title, b.title) ||
-    collator.compare(a.author ?? "", b.author ?? "")).map((book, index) => {
-    const row = document.createElement("div");
-    row.id = "match-" + index;
-    row.setAttribute("role", "option");
-    const name = document.createElement("span");
-    name.textContent = book.title;
-    const author = document.createElement("small");
-    author.textContent = book.author;
-    row.append(name, author);
-    return { book, row, key: searchKey(book.title + " " + (book.author ?? "")) };
-  });
+  const entries = [...books]
+    .sort(
+      (a, b) =>
+        collator.compare(a.title, b.title) || collator.compare(a.author ?? "", b.author ?? ""),
+    )
+    .map((book, index) => {
+      const row = document.createElement("div");
+      row.id = "match-" + index;
+      row.setAttribute("role", "option");
+      const name = document.createElement("span");
+      name.textContent = book.title;
+      const author = document.createElement("small");
+      author.textContent = book.author;
+      row.append(name, author);
+      return { book, row, key: searchKey(book.title + " " + (book.author ?? "")) };
+    });
 
   let matches = [];
   let selected;
@@ -62,9 +71,18 @@ export function setupSearch(books, openDetails) {
     row.scrollIntoView({ block: "nearest" });
     title.textContent = book.title;
     preview.querySelector("p").textContent = book.author;
-    preview.querySelector("small").textContent = [book.status, book.yearCompleted,
-      book.pageCount && book.pageCount + " pages", book.rating].filter(Boolean).join(" · ");
-    cover.setAttribute("aria-label", "Open details for " + book.title + (book.author ? " by " + book.author : ""));
+    preview.querySelector("small").textContent = [
+      book.status,
+      book.yearCompleted,
+      book.pageCount && book.pageCount + " pages",
+      book.rating,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    cover.setAttribute(
+      "aria-label",
+      "Open details for " + book.title + (book.author ? " by " + book.author : ""),
+    );
     cover.style.color = book.textColor;
     cover.textContent = book.coverImage ? "" : book.title;
     cover.style.backgroundImage = book.coverImage ? `url("${book.coverImage}")` : "none";
@@ -79,7 +97,8 @@ export function setupSearch(books, openDetails) {
     if (motion) {
       for (const { row } of matches) {
         if (row.offsetTop > list.scrollTop + list.clientHeight) break;
-        if (row.offsetTop + row.offsetHeight >= list.scrollTop) visible.set(row, row.offsetTop - list.scrollTop);
+        if (row.offsetTop + row.offsetHeight >= list.scrollTop)
+          visible.set(row, row.offsetTop - list.scrollTop);
       }
     }
     const terms = searchKey(input.value).trim().split(/\s+/);
@@ -95,8 +114,14 @@ export function setupSearch(books, openDetails) {
       row.getAnimations().forEach(animation => animation.cancel());
       const previous = visible.get(row);
       if (previous === row.offsetTop) continue;
-      const start = previous === undefined ? { opacity: 0 } : { transform: 'translateY(' + (previous - row.offsetTop) + 'px)' };
-      row.animate([start, { opacity: 1, transform: "none" }], { duration: 145, easing: "ease-out" });
+      const start =
+        previous === undefined
+          ? { opacity: 0 }
+          : { transform: "translateY(" + (previous - row.offsetTop) + "px)" };
+      row.animate([start, { opacity: 1, transform: "none" }], {
+        duration: 145,
+        easing: "ease-out",
+      });
     }
   }
 
@@ -156,8 +181,16 @@ export function setupSearch(books, openDetails) {
     dialog.close();
   });
   document.addEventListener("keydown", event => {
-    if (event.key !== "/" || dialog.open || event.metaKey || event.ctrlKey || event.altKey ||
-        document.getElementById("book-details").open || event.target.closest("input,textarea,select,[contenteditable]")) return;
+    if (
+      event.key !== "/" ||
+      dialog.open ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      document.getElementById("book-details").open ||
+      event.target.closest("input,textarea,select,[contenteditable]")
+    )
+      return;
     event.preventDefault();
     open();
   });

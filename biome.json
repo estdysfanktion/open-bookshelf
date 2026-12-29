@@ -1,0 +1,6 @@
+{
+  "files": { "includes": ["**/*.js", "**/*.mjs", "!!**/dist", "!!cache", "!!art", "!!private"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "javascript": { "formatter": { "arrowParentheses": "asNeeded" } },
+  "linter": { "rules": { "preset": "recommended" } }
+}

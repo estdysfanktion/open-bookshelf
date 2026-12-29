@@ -28,7 +28,9 @@ async function shelfPage(t, viewport, args, ready, count = 1) {
 }
 
 test("changing the light on a shelf with the cat", async t => {
-  const { page, book } = await shelfPage(t, { width: 400, height: 640 }, ["--enable-unsafe-swiftshader"]);
+  const { page, book } = await shelfPage(t, { width: 400, height: 640 }, [
+    "--enable-unsafe-swiftshader",
+  ]);
   await page.addInitScript(spine => {
     // Count even cache hits, which need not make another network request.
     window.loads = 0;
@@ -49,7 +51,10 @@ test("changing the light on a shelf with the cat", async t => {
     };
   }, book.spineImage);
   await page.goto("https://shelf.test/index.html");
-  await page.locator(".has-room").getByRole("button", { name: book.title }).waitFor({ timeout: 10000 });
+  await page
+    .locator(".has-room")
+    .getByRole("button", { name: book.title })
+    .waitFor({ timeout: 10000 });
   const loads = await page.evaluate(() => window.loads);
   assert.ok(loads > 0);
   const night = () => page.evaluate(() => document.body.classList.contains("night"));
@@ -93,13 +98,29 @@ test("year shelves sort newest first and combine year, format and status filters
 
 test("themed links and short-screen details", async t => {
   const ready = Promise.withResolvers();
-  const { page, book } = await shelfPage(t, { width: 568, height: 320 }, ["--disable-webgl"], ready.promise);
-  Object.assign(book, { shelf: "fantasy", type: "Books", title: "Winter Atlas ".repeat(18), author: "Longname".repeat(12), coverImage: null });
+  const { page, book } = await shelfPage(
+    t,
+    { width: 568, height: 320 },
+    ["--disable-webgl"],
+    ready.promise,
+  );
+  Object.assign(book, {
+    shelf: "fantasy",
+    type: "Books",
+    title: "Winter Atlas ".repeat(18),
+    author: "Longname".repeat(12),
+    coverImage: null,
+  });
   await page.goto("https://shelf.test/index.html", { waitUntil: "domcontentloaded" });
-  const follow = hash => page.evaluate(hash => new Promise(resolve => {
-    addEventListener("hashchange", () => resolve(), { once: true });
-    location.hash = hash;
-  }), hash);
+  const follow = hash =>
+    page.evaluate(
+      hash =>
+        new Promise(resolve => {
+          addEventListener("hashchange", () => resolve(), { once: true });
+          location.hash = hash;
+        }),
+      hash,
+    );
   await follow("#themed/fantasy");
   ready.resolve();
   await page.locator(".shelf-label").waitFor();
@@ -125,15 +146,22 @@ test("themed links and short-screen details", async t => {
     await card.waitFor();
     assert.ok((await page.locator("#modal-close").boundingBox()).y >= 0);
     assert.ok(await card.evaluate(el => el.scrollWidth === el.clientWidth));
-    await card.evaluate(el => el.scrollTop = el.scrollHeight);
+    await card.evaluate(el => (el.scrollTop = el.scrollHeight));
     const last = await page.locator("#modal-meta dd").last().boundingBox();
     assert.ok(last.y >= 0 && last.y + last.height <= page.viewportSize().height);
   });
 });
 
 test("keyboard access to shelves, details and search", async t => {
-  const { page, books } = await shelfPage(t, { width: 1000, height: 800 }, ["--disable-webgl"], null, 48);
-  for (const book of books) assert.ok(contrast(rgb(book.spineColor), rgb(book.textColor)) >= 4.5, book.title);
+  const { page, books } = await shelfPage(
+    t,
+    { width: 1000, height: 800 },
+    ["--disable-webgl"],
+    null,
+    48,
+  );
+  for (const book of books)
+    assert.ok(contrast(rgb(book.spineColor), rgb(book.textColor)) >= 4.5, book.title);
   await page.goto("https://shelf.test/index.html");
   const slots = page.locator(".book-slot");
   const focused = locator => locator.evaluate(el => el === document.activeElement);
@@ -152,7 +180,11 @@ test("keyboard access to shelves, details and search", async t => {
   assert.ok(await focused(slots.nth(1)));
   await page.keyboard.press("/");
   const cover = page.locator(".search-cover");
-  assert.ok((await cover.getAttribute("aria-label")).includes(await page.locator(".search-title").textContent()));
+  assert.ok(
+    (await cover.getAttribute("aria-label")).includes(
+      await page.locator(".search-title").textContent(),
+    ),
+  );
   await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");
   assert.ok(await focused(slots.nth(1)));
@@ -173,11 +205,14 @@ test("reduced motion and readable filter text in both lighting modes", async t =
   await page.goto("https://shelf.test/index.html");
   await page.locator(".book-slot").waitFor();
   for (let i = 0; i < 2; i++) {
-    const styles = await page.locator(".pill.active, .view-tab.active, select").evaluateAll(controls =>
-      controls.map(el => {
-        const { color, backgroundColor, transitionDuration } = getComputedStyle(el);
-        return { color, backgroundColor, transitionDuration };
-      }));
+    const styles = await page
+      .locator(".pill.active, .view-tab.active, select")
+      .evaluateAll(controls =>
+        controls.map(el => {
+          const { color, backgroundColor, transitionDuration } = getComputedStyle(el);
+          return { color, backgroundColor, transitionDuration };
+        }),
+      );
     const channels = color => color.match(/[\d.]+/g).map(Number);
     for (const style of styles) {
       assert.equal(style.transitionDuration, "0s");
