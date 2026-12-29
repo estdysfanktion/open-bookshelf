@@ -26,6 +26,9 @@ function setLighting() {
 function lightRoom() {
   if (!renderer) return;
   sun.intensity = night ? 0 : 2.55;
+  // Keep the sun in the shader's first light slot, but its shadow is invisible at night.
+  sun.shadow.autoUpdate = !night;
+  sun.shadow.needsUpdate = !sun.shadow.map;
   sky.intensity = night ? .84 : .68;
   ambient.color.set(night ? "#bbceff" : "#fff1ec");
   ambient.intensity = night ? 1.12 : 1.55;
@@ -544,6 +547,7 @@ const leafTexture=canvasTexture(80,240,3,pen=>{
 const leaves=litMaterial({map:leafTexture,vertexColors:true,roughness:.92},"book");
 class ShelfBook {
   pull = 0; goal = 0; nudge = 0; nudgeGoal = 0; shift = 0;
+  before; after;
   constructor(book, place) {
     this.book = book;
     Object.assign(this, place); // x, y (bottom), w, h, d, z, lean, faceOut
@@ -722,7 +726,7 @@ function depthOf(book) {
   return Math.min(DEPTH-2, book.depth ?? Math.round(book.spineHeightPx * .67));
 }
 
-function layOut(sections, top) {
+function layOut(sections, top, built) {
   const width = innerWidthOfPage();
   const columns = width < 700 ? 1 : width < 1080 ? 2 : width < 1750 ? 3 : 4;
   const inner = (width - POST * (columns + 1)) / columns;
@@ -783,10 +787,19 @@ function layOut(sections, top) {
         }
       }
       const place = (book, more) => {
-        const item = new ShelfBook(book, {
+        const slot = new ShelfBook(book, {
           x, y: floor, w: book.spineWidthPx, h: book.spineHeightPx, d: depthOf(book),
           z: -Math.min(DEPTH-depthOf(book)-1,Math.round(2+chance(book.title)*10)), yaw:0, lean: 0, faceOut: false, ...more,
         });
+        // Layout uses the same book objects unless the dimensions have been scaled.
+        const item = built.get(book) ?? slot;
+        if (item.mesh) {
+          built.delete(book);
+          Object.assign(item, slot);
+          item.pose();
+          item.glow();
+          cubby.reused = true;
+        }
         const last = cubby.items.at(-1);
         if (last) { last.after = item; item.before = last; }
         cubby.items.push(item);
@@ -850,11 +863,16 @@ let current = null; // What is on the shelves now, to lay it out again when the 
 /** Fill the bookcase. Each book gets a button with its ShelfBook in `shelfItem`. */
 export function showShelves(sections) {
   current = sections;
-  for (const cubby of shelves.cubbies) hide(cubby);
+  const built = new Map();
+  for (const cubby of shelves.cubbies) {
+    removeLabel(cubby);
+    for (const item of cubby.items) if (item.mesh) built.set(item.book, item);
+  }
   moving.clear();
   active = null;
   const top = root.getBoundingClientRect().top + scrollY;
-  shelves = layOut(sections, top);
+  shelves = layOut(sections, top, built);
+  for (const item of built.values()) item.remove();
   root.style.height = `${shelves.height - top}px`;
   const parts = [];
   for (const cubby of shelves.cubbies) {
@@ -970,6 +988,7 @@ function labelMesh({ section, first, left, cat: tail, x, y, w, h }) {
 
 function reveal(cubby) {
   if (cubby.shown) return;
+  cubby.reused = false;
   cubby.shown = true;
   for (const item of cubby.items) item.build();
   showLabel(cubby);
@@ -979,7 +998,8 @@ function showLabel(cubby) {
   if (cubby.section.label) scene.add((cubby.labelMesh = labelMesh(cubby)));
 }
 function hide(cubby) {
-  if (!cubby.shown) return;
+  if (!cubby.shown && !cubby.reused) return;
+  cubby.reused = false;
   cubby.shown = false;
   for (const item of cubby.items) item.remove();
   removeLabel(cubby);
@@ -1028,6 +1048,10 @@ function aim(light, direction, center, width, height) {
 }
 
 let picture = { width: 0, height: 0, sharp: 0 };
+function cameraTop(page, height) {
+  return Math.min(Math.max(0, scrollY - MARGIN), page - height);
+}
+
 function draw(now) {
   queued = false;
   const seconds = Math.min(0.05, (now - before) / 1000 || 0.016);
@@ -1036,9 +1060,8 @@ function draw(now) {
 
   const width = innerWidthOfPage();
   const page = Math.max(shelves.height, innerHeight);
-  const from = Math.max(0, scrollY - MARGIN);
   const height = Math.min(innerHeight + MARGIN * 2, page);
-  const top = Math.min(from, page - height);
+  const top = cameraTop(page, height);
   // As sharp as the screen, but never more than about 11 million pixels
   const sharp = Math.min(devicePixelRatio, 3, Math.sqrt(11e6 / (width * height)));
   if (picture.width !== width || picture.height !== height || picture.sharp !== sharp) {
@@ -1049,13 +1072,14 @@ function draw(now) {
     camera.fov = (2 * Math.atan(height / 2 / EYE) * 180) / Math.PI;
     camera.updateProjectionMatrix();
   }
+  picture.top = top;
   renderer.domElement.style.transform = `translateY(${top}px)`;
   camera.position.set(width / 2, -(top + height / 2), EYE);
 
   for (const cubby of shelves.cubbies) {
     const away = Math.max(cubby.y - (top + height), top - (cubby.y + cubby.h));
     if (away < 350) reveal(cubby);
-    else if (away > 2200) hide(cubby);
+    else if (cubby.reused || away > 2200) hide(cubby);
   }
   for (const [light, direction] of [[sun, SUN], [sky, SKY]]) aim(light, direction, new Vector3(width / 2, -(top + height / 2), -60), width, height);
   renderer.render(scene, camera);
@@ -1089,7 +1113,10 @@ function start() {
   }
   ambient = new HemisphereLight("#fff1ec", "#d3cabf");
   scene.add(ambient);
-  addEventListener("scroll", redraw, { passive: true });
+  addEventListener("scroll", () => {
+    const page = Math.max(shelves.height, innerHeight);
+    if (cameraTop(page, picture.height) !== picture.top) redraw();
+  }, { passive: true });
   // Phones may drop the picture while the page is in the background
   renderer.domElement.addEventListener("webglcontextrestored", redraw);
 }
