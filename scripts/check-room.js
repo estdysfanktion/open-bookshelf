@@ -65,6 +65,31 @@ test("changing the light on a shelf with the cat", async t => {
   });
 });
 
+test("year shelves sort newest first and combine year, format and status filters", async t => {
+  const { page, book } = await shelfPage(t, { width: 1100, height: 800 }, ["--disable-webgl"]);
+  const books = [
+    { status: "Read", type: "Books", yearCompleted: "2021" },
+    { status: "Read", type: "Manga" },
+    { status: "Read", type: "Books", yearCompleted: "2024" },
+    { status: "Reading", type: "Manga" },
+    { status: "Reading", type: "Books" },
+  ].map((fields, i) => ({ ...book, yearCompleted: undefined, ...fields, id: String(i + 1) }));
+  await page.route("**/data/books.json", route => route.fulfill({ json: { books } }));
+  await page.goto("https://shelf.test/index.html");
+  const labels = page.locator(".shelf-label");
+  await labels.first().waitFor();
+  assert.deepEqual(await labels.allTextContents(), ["2024", "2021", "Reading", "Read, no date"]);
+
+  await page.locator("#year-filter").selectOption("No completion date");
+  const count = page.locator("#book-count");
+  assert.equal(await count.textContent(), "3 / 5 books");
+  await page.locator("#type-filter").selectOption("Manga");
+  assert.equal(await count.textContent(), "2 / 5 books");
+  await page.locator("#status-filters button").filter({ hasText: "Reading" }).click();
+  assert.equal(await count.textContent(), "1 / 5 books");
+  assert.deepEqual(await labels.allTextContents(), ["Reading"]);
+});
+
 test("themed links and short-screen details", async t => {
   const ready = Promise.withResolvers();
   const { page, book } = await shelfPage(t, { width: 568, height: 320 }, ["--disable-webgl"], ready.promise);
