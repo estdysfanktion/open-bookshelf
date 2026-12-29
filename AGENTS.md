@@ -6,3 +6,5 @@ You are probably helping someone set up their own shelf. [README.md](README.md) 
 - Ask before you use `--lookup`, because it sends ISBNs, titles and authors to other sites.
 - Never commit or upload their CSV, `art/`, `cache/` or `dist/` without being asked. They are personal and ignored by Git.
 - Run `npm test` after changing code.
+
+For product changes, follow the [principles, goals and development order](docs/PRODUCT.md).
