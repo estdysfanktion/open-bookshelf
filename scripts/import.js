@@ -15,7 +15,7 @@ function statusOf(value) {
 
 /** The title as printed on a spine: no series in brackets, and no subtitle if that makes it very long. */
 export function spineTitleOf(title) {
-  const short = title.replace(/\s*(\([^()]*(\([^()]*\))?[^()]*\)|\[[^[\]]*\])/g, "").trim() || title;
+  const short = unbracketVolumes(title).replace(/\s*(\([^()]*(\([^()]*\))?[^()]*\)|\[[^[\]]*\])/g, "").replace(/ +/g, " ").trim() || title;
   return short.length > 40 && short.lastIndexOf(": ") > 0 ? short.slice(0, short.lastIndexOf(": ")) : short;
 }
 
@@ -34,7 +34,7 @@ function withoutDuplicates(entries) {
     const { book } = entry;
     const title = unbracketVolumes(book.title).replace(/\s*\([^()]*\)/g, "");
     entry.key = `${title}|${book.author}`
-      .toLowerCase().replaceAll("×", " x ").replace(/\bvol(ume)?\b/g, "").replace(/[^\p{L}\p{N}|]+/gu, " ").replace(/ ?\| ?/, "|");
+      .normalize("NFC").toLowerCase().replaceAll("×", " x ").replace(/\bvol(ume)?\b/g, "").replace(/[^\p{L}\p{N}\p{M}|]+/gu, " ").replace(/ ?\| ?/, "|");
     const index = kept.findIndex(other => other.key === entry.key &&
       !(other.book.yearCompleted && book.yearCompleted && other.book.yearCompleted !== book.yearCompleted));
     if (index < 0) { kept.push(entry); continue; }
