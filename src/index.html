@@ -10,7 +10,7 @@
   <meta name="theme-color" content="#D9D1C5" />
   <!-- Fetch the books while app.js is still loading. app.js asks for the same file and gets this copy. -->
   <link rel="preload" href="data/books.json" as="fetch" crossorigin />
-  <link rel="stylesheet" href="styles.css?v=21" />
+  <link rel="stylesheet" href="styles.css?v=22" />
   <link rel="stylesheet" href="fonts/fonts.css" />
 </head>
 <body>
@@ -18,7 +18,6 @@
     <div class="topbar-main">
       <div class="title-block">
         <h1>Open Bookshelf</h1>
-        <div class="count" id="book-count" aria-live="polite">Loading…</div>
       </div>
       <div class="topbar-actions">
         <button id="import-books" type="button" class="reset-btn" aria-haspopup="dialog">Import CSV</button>
@@ -30,13 +29,14 @@
       <button id="lighting" type="button" aria-label="Switch to sunrise">Night</button>
       <nav class="view-tabs" id="view-tabs" role="group" aria-label="Bookshelf view">
         <button type="button" class="view-tab active" aria-pressed="true" data-view="year">By Year</button>
-        <button type="button" class="view-tab" aria-pressed="false" data-view="themed">Themed Shelves</button>
+        <button type="button" class="view-tab" aria-pressed="false" data-view="themed">Genres</button>
       </nav>
     </div>
 
     <div class="controls">
       <div class="status-pills" id="status-filters" role="group" aria-label="Filter by status"></div>
       <div class="secondary-filters">
+        <div class="count" id="book-count" aria-live="polite">Loading…</div>
         <select id="type-filter" aria-label="Filter by type">
           <option value="all">All types</option>
           <option value="Books">Books</option>
@@ -55,7 +55,7 @@
     </div>
   </header>
 
-  <div class="theme-bar" id="theme-bar" role="group" aria-label="Themed shelf layout" hidden></div>
+  <div class="theme-bar" id="theme-bar" role="group" aria-label="Genre layout" hidden></div>
   <p class="empty-note" id="empty-note" hidden>No books match these filters.</p>
   <main id="shelves-root" class="shelves-root"></main>
 
@@ -83,6 +83,10 @@
           Goodreads
         </label>
         <label class="import-option">
+          <input type="radio" name="source" value="storygraph" />
+          StoryGraph
+        </label>
+        <label class="import-option">
           <input type="radio" name="source" value="notion" />
           Notion
         </label>
@@ -99,6 +103,6 @@
     </form>
   </dialog>
 
-  <script src="app.js?v=25" type="module"></script>
+  <script src="app.js?v=26" type="module"></script>
 </body>
 </html>

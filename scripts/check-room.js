@@ -112,20 +112,20 @@ test("year shelves sort newest first and combine year, format and status filters
 
   await page.locator("#year-filter").selectOption("No completion date");
   const count = page.locator("#book-count");
-  assert.equal(await count.textContent(), "3 / 5 books");
+  assert.equal(await count.textContent(), "Showing 3 books");
   await page.locator("#type-filter").selectOption("Manga");
-  assert.equal(await count.textContent(), "2 / 5 books");
+  assert.equal(await count.textContent(), "Showing 2 books");
   const ratings = page.locator("#rating-filter");
   await ratings.locator("summary").click();
   assert.equal(await ratings.getByText("4¾ stars").locator("span").textContent(), "1");
   await ratings.getByText("4 stars", { exact: false }).click();
-  assert.equal(await count.textContent(), "1 / 5 books");
+  assert.equal(await count.textContent(), "Showing 1 book");
   assert.deepEqual(await labels.allTextContents(), ["Reading"]);
   await page.locator("#status-filters button").filter({ hasText: "Reading" }).click();
-  assert.equal(await count.textContent(), "1 / 5 books");
+  assert.equal(await count.textContent(), "Showing 1 book");
   assert.deepEqual(await labels.allTextContents(), ["Reading"]);
   await page.locator("#reset-btn").click();
-  assert.equal(await count.textContent(), "5 / 5 books");
+  assert.equal(await count.textContent(), "");
   assert.equal(await ratings.locator("summary").textContent(), "All ratings");
 });
 
@@ -305,7 +305,7 @@ test("local browser import parses Goodreads and Notion CSVs, updates search, and
   });
   await page.locator("#import-submit").click();
   await page.locator("#import-dialog").waitFor({ state: "hidden" });
-  assert.equal(await page.locator("#book-count").textContent(), "1 / 1 books");
+  assert.equal(await page.locator(".book-slot").count(), 1);
   assert.equal(
     await page.locator(".book-slot").first().getAttribute("aria-label"),
     "Café, noir by O’Neil",
@@ -338,13 +338,25 @@ test("local browser import parses Goodreads and Notion CSVs, updates search, and
   });
   await page.locator("#import-submit").click();
   await page.locator("#import-dialog").waitFor({ state: "hidden" });
-  assert.equal(await page.locator("#book-count").textContent(), "2 / 2 books");
+  assert.equal(await page.locator(".book-slot").count(), 2);
   assert.deepEqual(await page.locator(".shelf-label").allTextContents(), ["2024", "Reading"]);
 
   await page.locator("#rating-filter summary").click();
   await page.locator("#rating-filter").getByText("3½ stars").click();
-  assert.equal(await page.locator("#book-count").textContent(), "1 / 2 books");
+  assert.equal(await page.locator("#book-count").textContent(), "Showing 1 book");
   await page.locator("#reset-btn").click();
+
+  // StoryGraph export
+  await page.locator("#import-books").click();
+  await page.locator('input[name="source"][value="storygraph"]').check();
+  await page.locator("#import-file").setInputFiles("examples/storygraph.csv");
+  await page.locator("#import-submit").click();
+  await page.locator("#import-dialog").waitFor({ state: "hidden" });
+  assert.deepEqual(await page.locator(".shelf-label").allTextContents(), [
+    "2025",
+    "2024",
+    "Reading",
+  ]);
 
   // Invalid CSV reports line error without disclosing private notes or replacing the shelf
   await page.locator("#import-books").click();
@@ -359,13 +371,13 @@ test("local browser import parses Goodreads and Notion CSVs, updates search, and
   const errorText = await page.locator("#import-error").textContent();
   assert.match(errorText ?? "", /line 2/);
   assert.doesNotMatch(errorText ?? "", /secret-marker/);
-  assert.equal(await page.locator("#book-count").textContent(), "2 / 2 books");
+  assert.equal(await page.locator(".book-slot").count(), 3);
 
   assert.deepEqual(external, [], "Local imports must stay on this device");
 
   // Restoring brings back the original built shelf and its search entries
   await page.locator("#import-restore").click();
-  assert.equal(await page.locator("#book-count").textContent(), "1 / 1 books");
+  assert.equal(await page.locator(".book-slot").count(), 1);
   assert.equal(
     await page.locator(".book-slot").first().getAttribute("aria-label"),
     `${book.title}${book.author ? ` by ${book.author}` : ""}`,

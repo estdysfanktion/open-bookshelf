@@ -17,7 +17,7 @@ Use Library Bookshelf to try ideas. Bring improvements here once they work relia
 
 ## Start with the reader’s data
 
-- Accept Goodreads and Notion CSVs without connecting an account. Leave the original alone so readers can rebuild from a fresh export.
+- Accept Goodreads, StoryGraph and Notion CSVs without connecting an account. Leave the original alone so readers can rebuild from a fresh export.
 - Keep unfinished books visible. Group duplicate editions so they don’t crowd the shelf, but preserve reads from different years. A reader looking back through the years should see a favorite each time it returns.
 - Make artwork optional. An offline import gets a spine for every book. Readers can improve a few favorites at a time, and their own pictures survive rebuilds.
 
@@ -50,8 +50,8 @@ Baseline from the documented workflow on 29 December 2026. Timing checks use sep
 
 ## Development order
 
-1. **Browser import.** Start with Goodreads and Notion exports, without installation or registration.
-2. **Collection building.** Add manual title search, StoryGraph, Hardcover, LibraryThing, generic spreadsheets and barcode scanning.
+1. **Browser import.** Start with Goodreads, StoryGraph and Notion exports, without installation or registration.
+2. **Collection building.** Add manual title search, Hardcover, LibraryThing, generic spreadsheets and barcode scanning.
 3. **Visual quality.** Improve covers and spines and add curated room and shelf options.
 4. **Sharing.** Make it easy to share a finished shelf by link.
 5. **Managed service.** Offer optional accounts, paid hosting, storage and automatic syncing.
