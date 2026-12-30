@@ -10,7 +10,7 @@
   <meta name="theme-color" content="#D9D1C5" />
   <!-- Fetch the books while app.js is still loading. app.js asks for the same file and gets this copy. -->
   <link rel="preload" href="data/books.json" as="fetch" crossorigin />
-  <link rel="stylesheet" href="styles.css?v=22" />
+  <link rel="stylesheet" href="styles.css?v=23" />
   <link rel="stylesheet" href="fonts/fonts.css" />
 </head>
 <body>
@@ -55,7 +55,6 @@
     </div>
   </header>
 
-  <div class="theme-bar" id="theme-bar" role="group" aria-label="Genre layout" hidden></div>
   <p class="empty-note" id="empty-note" hidden>No books match these filters.</p>
   <main id="shelves-root" class="shelves-root"></main>
 
@@ -103,6 +102,6 @@
     </form>
   </dialog>
 
-  <script src="app.js?v=26" type="module"></script>
+  <script src="app.js?v=27" type="module"></script>
 </body>
 </html>

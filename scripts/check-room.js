@@ -159,7 +159,8 @@ test("themed links and short-screen details", async t => {
   await page.locator(".shelf-label").waitFor();
   await t.test("a link followed while books load opens the requested shelf", async () => {
     assert.equal(new URL(page.url()).hash, "#themed/fantasy");
-    assert.equal(await page.locator("h2.shelf-label").textContent(), "Fantasy");
+    const shelf = page.locator('[data-shelf="fantasy"]');
+    assert.equal(await shelf.getAttribute("aria-expanded"), "true");
   });
   await t.test("filtering out the open shelf and resetting keeps the overview link", async () => {
     await page.locator("#type-filter").selectOption("Manga");
@@ -243,15 +244,49 @@ test("keyboard access to shelves, details and search", async t => {
   assert.ok(await focused(slots.nth(1)));
 
   await page.locator('[data-view="themed"]').press("Enter");
-  await page.locator("#theme-bar button").last().press("Space");
-  assert.ok(await focused(page.locator('#theme-bar [aria-pressed="true"]')));
-  assert.equal(await page.locator('button[aria-hidden="true"]').count(), 0);
-  const theme = page.locator("button.shelf-label").first();
-  await theme.press("Enter");
-  assert.ok(await focused(page.locator("#theme-bar button")));
+  const shelf = page.locator(".closed-shelf").first();
+  const id = await shelf.getAttribute("data-shelf");
+  const label = page.locator(`[data-shelf="${id}"]`);
+  await shelf.press("Enter");
+  assert.equal(await label.getAttribute("aria-expanded"), "true");
+  assert.ok(await focused(label));
   await page.keyboard.press("Escape");
-  assert.ok(await focused(theme));
+  assert.equal(await label.getAttribute("aria-expanded"), "false");
+  assert.ok(await focused(label));
 });
+
+for (const width of [390, 800]) {
+  test(`a genre shelf opens in place and closes again at ${width}px`, async t => {
+    const { page, book } = await shelfPage(t, { width, height: 600 }, ["--disable-webgl"]);
+    const books = ["classics", "fantasy", "mystery", "history"].flatMap(shelf =>
+      Array.from({ length: 30 }, (_, i) => ({ ...book, id: shelf + i, shelf })),
+    );
+    await page.route("**/data/books.json", route => route.fulfill({ json: { books } }));
+    await page.goto("https://shelf.test/index.html#themed");
+    const closed = page.locator(".closed-shelf");
+    await closed.first().waitFor();
+    const fantasy = page.locator('[data-shelf="fantasy"]');
+    assert.equal(await closed.count(), 4);
+    assert.equal(await page.locator("button.book-slot").count(), 0);
+    assert.equal(await fantasy.getAttribute("aria-label"), "Fantasy, 30 books");
+
+    // Press the books, not the name
+    await fantasy.click({ position: { x: 20, y: 20 } });
+    assert.equal(await page.locator("button.book-slot").count(), 30);
+    assert.equal(await closed.count(), 3);
+    assert.equal(await fantasy.getAttribute("aria-expanded"), "true");
+    assert.equal(new URL(page.url()).hash, "#themed/fantasy");
+
+    // Opening another closes this one
+    const history = page.locator('[data-shelf="history"]');
+    await history.click();
+    assert.equal(await closed.count(), 3);
+    assert.equal(await history.getAttribute("aria-expanded"), "true");
+    await history.click(); // Its name closes it
+    assert.equal(await closed.count(), 4);
+    assert.equal(new URL(page.url()).hash, "#themed");
+  });
+}
 
 test("reduced motion and readable filter text in both lighting modes", async t => {
   const { page } = await shelfPage(t, { width: 900, height: 600 }, ["--disable-webgl"]);
