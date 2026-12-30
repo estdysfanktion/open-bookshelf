@@ -60,3 +60,11 @@ Baseline from the documented workflow on 29 December 2026. Timing checks use sep
 
 - Should an unfamiliar status be flagged instead of silently becoming Want to Read?
 - Should two reads of the same book in one year ever get separate places?
+
+## Offline goal checks
+
+The Chromium room test times opening and selecting a demo book and importing
+a sample CSV through opening its first book. It checks every demo book has a
+visible slot and artwork or fallback text in the non-WebGL view. During local
+imports any attempted external HTTP request fails the test. These measurements
+cover the fixtures and do not estimate load times for a reader's full library.
