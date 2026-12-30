@@ -195,8 +195,25 @@ test("keyboard access to shelves, details and search", async t => {
   );
   for (const book of books)
     assert.ok(contrast(rgb(book.spineColor), rgb(book.textColor)) >= 4.5, book.title);
+  const opened = performance.now();
   await page.goto("https://shelf.test/index.html");
   const slots = page.locator(".book-slot");
+  await slots.first().waitFor();
+  assert.equal(await slots.count(), books.length);
+  const hidden = await slots.evaluateAll(nodes =>
+    nodes
+      .filter(node => {
+        const style = getComputedStyle(node);
+        return (
+          !node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
+          !node.clientWidth ||
+          !node.clientHeight ||
+          (style.backgroundImage === "none" && !node.textContent.trim())
+        );
+      })
+      .map(node => node.getAttribute("aria-label")),
+  );
+  assert.deepEqual(hidden, [], "Every book needs a visible spine or cover");
   const focused = locator => locator.evaluate(el => el === document.activeElement);
   await slots.first().focus();
   await page.keyboard.press("ArrowRight");
@@ -205,6 +222,9 @@ test("keyboard access to shelves, details and search", async t => {
   assert.ok(books.some(book => name === book.title + " by " + book.author));
   await page.keyboard.press("Enter");
   assert.ok(await focused(page.locator("#modal-close")));
+  const elapsed = performance.now() - opened;
+  t.diagnostic(`Selected a book in ${Math.round(elapsed)} ms`);
+  assert.ok(elapsed < 3000, "Opening a shelf and selecting a book took three seconds or more");
   await page.keyboard.press("/");
   assert.equal(await page.locator("dialog[open]").count(), 1);
   await slots.first().evaluate(el => el.focus());
@@ -263,11 +283,18 @@ test("local browser import parses Goodreads and Notion CSVs, updates search, and
   await page.goto("https://shelf.test/index.html");
   await page.locator(".book-slot").waitFor();
 
+  const external = [];
+  page.on("request", request => {
+    const url = new URL(request.url());
+    if (url.protocol.startsWith("http") && url.hostname !== "shelf.test")
+      external.push(url.hostname);
+  });
   // Goodreads Excel export with Windows-1252 punctuation, semicolon delimiter and bare ISBN formula
   await page.locator("#import-books").click();
   await page.locator("#import-dialog").waitFor();
   await page.keyboard.press("/");
   assert.equal(await page.locator("dialog[open]").count(), 1);
+  const selected = performance.now();
   await page.locator("#import-file").setInputFiles({
     name: "goodreads.csv",
     mimeType: "text/csv",
@@ -284,6 +311,13 @@ test("local browser import parses Goodreads and Notion CSVs, updates search, and
     "Café, noir by O’Neil",
   );
   assert.deepEqual(await page.locator(".shelf-label").allTextContents(), ["2025"]);
+
+  await page.locator(".book-slot").first().press("Enter");
+  await page.locator("#modal-close").waitFor();
+  const elapsed = performance.now() - selected;
+  t.diagnostic(`Imported and opened a book in ${Math.round(elapsed)} ms`);
+  assert.ok(elapsed < 60000, "First import took a minute or more");
+  await page.keyboard.press("Escape");
 
   // Search reflects the newly imported shelf
   await page.keyboard.press("/");
@@ -326,6 +360,8 @@ test("local browser import parses Goodreads and Notion CSVs, updates search, and
   assert.match(errorText ?? "", /line 2/);
   assert.doesNotMatch(errorText ?? "", /secret-marker/);
   assert.equal(await page.locator("#book-count").textContent(), "2 / 2 books");
+
+  assert.deepEqual(external, [], "Local imports must stay on this device");
 
   // Restoring brings back the original built shelf and its search entries
   await page.locator("#import-restore").click();
