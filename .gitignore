@@ -5,6 +5,7 @@ art/
 missing-covers.txt
 *.csv
 !examples/goodreads.csv
+!examples/storygraph.csv
 !examples/notion.csv
 *.zip
 .env*

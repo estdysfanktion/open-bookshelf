@@ -139,7 +139,10 @@ export function createImporter({ parse, CsvError }) {
    */
   function importBooks(csv, source = "goodreads") {
     const notion = source === "notion";
-    if (!notion && source !== "goodreads") throw Error("Choose goodreads or notion.");
+    const storygraph = source === "storygraph";
+    if (!notion && !storygraph && source !== "goodreads")
+      throw Error("Choose goodreads, storygraph or notion.");
+    const statusKey = notion ? "status" : storygraph ? "read status" : "exclusive shelf";
     const text = decodeCsv(csv);
     // A separator in a private column name can make both interpretations look valid.
     /** @param {string} delimiter */
@@ -152,7 +155,7 @@ export function createImporter({ parse, CsvError }) {
         if (keys.length < 2) return false;
         return notion
           ? keys.includes("name") || keys.includes("title")
-          : keys.includes("title") && keys.includes("exclusive shelf");
+          : keys.includes("title") && keys.includes(statusKey);
       } catch (error) {
         if (!(error instanceof CsvError)) throw error;
         return false;
@@ -191,7 +194,7 @@ export function createImporter({ parse, CsvError }) {
       throw Error(`Invalid CSV near line ${csvError.lines}. Check quoting and column counts.`);
     }
     const titleKey = notion && !("title" in (rows[0] ?? {})) ? "name" : "title";
-    if (!rows.length || !(titleKey in rows[0]) || (!notion && !("exclusive shelf" in rows[0]))) {
+    if (!rows.length || !(titleKey in rows[0]) || (!notion && !(statusKey in rows[0]))) {
       throw Error(`Check the CSV headers and source against examples/${source}.csv`);
     }
 
@@ -203,14 +206,15 @@ export function createImporter({ parse, CsvError }) {
       const bookId = row["book id"]?.trim();
       if (bookId && !/^[\p{L}\p{N}_-]+$/u.test(bookId))
         throw Error("Invalid Book Id. Use letters, numbers, underscores or hyphens.");
-      const author = (row.author || row.authors || "").trim();
-      const date = row["date read"] || row.finished || row["year completed"] || "";
+      const authors = (row.author || row.authors || "").trim();
+      // StoryGraph lists every author. Keep the first, as Goodreads does, so lookups and spines use one name.
+      const author = storygraph ? authors.split(",")[0].trim() : authors;
+      const date =
+        row["date read"] || row["last date read"] || row.finished || row["year completed"] || "";
       const year = date.match(/\b(?:19|20)\d\d\b/)?.[0];
-      const status = statusOf(
-        row[notion ? "status" : "exclusive shelf"]?.trim() || (year ? "read" : ""),
-      );
-      const format = (row.binding || row.type || "").toLowerCase();
-      const tags = (row[notion ? "genre" : "bookshelves"] || "")
+      const status = statusOf(row[statusKey]?.trim() || (year ? "read" : ""));
+      const format = (row.binding || row.format || row.type || "").toLowerCase();
+      const tags = (row[notion ? "genre" : storygraph ? "tags" : "bookshelves"] || "")
         .toLowerCase()
         .split(",")
         .map(tag => tag.trim().replaceAll(" ", "-"));
@@ -219,7 +223,7 @@ export function createImporter({ parse, CsvError }) {
       );
       const pages = Number(row["number of pages"] || row.pages);
       const pageCount = Number.isSafeInteger(pages) && pages > 0 ? pages : undefined;
-      const score = (row["my rating"] || row.rating || "").trim();
+      const score = (row["my rating"] || row["star rating"] || row.rating || "").trim();
       // Notion select labels can use stars instead of a numeric score.
       const stars = notion && score.replaceAll("\uFE0F", "").match(/^([⭐★]{1,5})(½?)$/u);
       const rating = stars ? stars[1].length + (stars[2] ? 0.5 : 0) : Number(score);
@@ -234,6 +238,8 @@ export function createImporter({ parse, CsvError }) {
           isbn:
             (row.isbn13 || "").replace(/[^\dX]/gi, "") ||
             (row.isbn || "").replace(/[^\dX]/gi, "") ||
+            // StoryGraph puts its own ID here for books without an ISBN.
+            row["isbn/uid"]?.trim().match(/^(?:\d{9}[\dX]|\d{13})$/i)?.[0] ||
             undefined,
           // Names the pictures in art/covers and art/spines
           artName:

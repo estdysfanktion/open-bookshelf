@@ -92,11 +92,15 @@ body {
 .count {
   font-size: 12.5px;
   color: var(--muted);
-  margin-top: 3px;
   letter-spacing: 0.01em;
 }
 
-/* View Switcher Tabs (By Year | Themed Shelves) */
+/* Cancels the filter row gap while there is nothing to count */
+.count:empty {
+  margin-right: -6px;
+}
+
+/* View Switcher Tabs (By Year | Genres) */
 .view-tabs {
   display: inline-flex;
   align-items: center;
@@ -694,4 +698,5 @@ body:not(.night) :is(.view-tab,.count) { color: #26211f; }
 .night #rating-filter :is(summary, [aria-pressed=true]) { color: #ffe2ae; }
 @media (max-width: 680px) {
   .secondary-filters { width: 100%; }
+  .count:not(:empty) { order: 1; flex-basis: 100%; }
 }

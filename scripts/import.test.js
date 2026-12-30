@@ -19,6 +19,28 @@ test("Goodreads preserves quoted titles and excludes private text and custom she
   assert.doesNotMatch(JSON.stringify(books), /secret/);
 });
 
+test("StoryGraph reads its own columns and excludes private text and custom tags", () => {
+  const books = importBooks(
+    `Title,Authors,Contributors,ISBN/UID,Format,Read Status,Last Date Read,Star Rating,Review,Tags
+Atlas,"Mira Vale, Jo Reed",Ash (Narrator),9780441172719,audio,read,2024/03/01,4.25,secret,"secret club, fantasy"
+Salt,Lin Brook,,38549081,paperback,did-not-finish,,,,
+Fog,Lin Brook,,,digital,paused,,,,`,
+    "storygraph",
+  );
+  const [atlas, salt, fog] = books;
+  assert.equal(atlas.author, "Mira Vale");
+  assert.equal(atlas.isbn, "9780441172719");
+  assert.equal(atlas.type, "Audiobook");
+  assert.equal(atlas.yearCompleted, "2024");
+  assert.equal(atlas.rating, 4.25);
+  assert.equal(atlas.shelf, "fantasy");
+  assert.equal(salt.status, "Did Not Finish");
+  assert.equal(salt.isbn, undefined);
+  assert.equal(fog.status, "On Hold");
+  assert.doesNotMatch(JSON.stringify(books), /secret|Narrator/);
+  assert.throws(() => importBooks("Title,Exclusive Shelf\nAtlas,read", "storygraph"), /headers/);
+});
+
 test("Notion accepts Name, skips empty records and omits page links", () => {
   const books = importBooks(
     'Name,Status,Finished,URL\nAtlas,Done,"May 9, 2023",private\n,Reading,,private',

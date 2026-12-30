@@ -389,7 +389,9 @@ function render() {
   renderRatings(matches);
   const shown =
     state.rating === null ? matches : matches.filter(book => (book.rating ?? 0) === state.rating);
-  countEl.textContent = `${shown.length} / ${allBooks.length} books`;
+  countEl.textContent = isFiltered
+    ? `Showing ${shown.length} ${shown.length === 1 ? "book" : "books"}`
+    : "";
 
   const sections = state.view === "themed" ? themeSections(shown) : yearSections(shown);
   if (!isFiltered && state.view === "year" && allBooks[0]?.displayPosition != null) {

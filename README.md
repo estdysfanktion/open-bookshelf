@@ -1,12 +1,12 @@
 # Open Bookshelf
 
-Turn a Goodreads or Notion export into a 3D bookshelf. Pull out a book to see its cover, click for details, or browse by year, reading status and genre. On a phone, tap once to pull a book out and again for details.
+Turn a Goodreads, StoryGraph or Notion export into a 3D bookshelf. Pull out a book to see its cover, click for details, or browse by year, reading status and genre. On a phone, tap once to pull a book out and again for details.
 
 ![Sample shelf with a paper lamp and a sleeping black-and-white cat](preview.png)
 
 **You control where it lives.** Run it on your own computer or upload the finished site to your own hosting account. There is no shared service, sign-in, tracking or automatic sync. The lighting switch saves your choice of Night or Sunrise in this browser. The demo uses 48 books with sample reading statuses and dates. Your own books get spines drawn in the browser, and imports stay local unless you enable `--lookup`. The project remembers that choice when you reuse the last import.
 
-Use **Import CSV** to try a Goodreads or Notion export in the browser. The file stays on your device. Refresh the page or choose **Back to original shelf** to return to the original collection.
+Use **Import CSV** to try a Goodreads, StoryGraph or Notion export in the browser. The file stays on your device. Refresh the page or choose **Back to original shelf** to return to the original collection.
 
 **All ratings** shows exact ratings and counts for the current filters. A four-star selection excludes higher ratings. Fractional ratings appear separately, and **Unrated** shows books without a score.
 
@@ -33,9 +33,12 @@ Keep your export outside the repository. Replace the quoted example path with th
 
 ### Goodreads (default)
 
-1. Open [Goodreads Import/Export](https://www.goodreads.com/review/import) while signed in.
-2. Choose **Export Library** and download the CSV when it is ready.
-3. From the project folder run the following command.
+Use the website. The app has no export button.
+
+1. Sign in and open [Import and export](https://www.goodreads.com/review/import), also found in **My Books** under **Tools**.
+2. Choose **Export Library**. A large library can take a few minutes.
+3. Download the CSV from the link that appears.
+4. From the project folder run the following command.
 
 ```sh
 npm start -- "/path/to/goodreads_library_export.csv"
@@ -45,9 +48,23 @@ From then on, `npm start` alone rebuilds the same shelf with the saved settings,
 
 The importer expects `Title` and `Exclusive Shelf`. It also reads author, date read, page count, personal rating, binding and recognized genres from Bookshelves. See the [example export](examples/goodreads.csv).
 
+### StoryGraph
+
+1. Sign in on the [StoryGraph website](https://app.thestorygraph.com), open your profile menu and choose **Manage Account**.
+2. Under **Manage Your Data**, choose **Export StoryGraph Library**.
+3. Choose **Generate export**.
+4. Download the CSV when it is ready. The link may arrive by email.
+5. From the project folder run the following command.
+
+```sh
+npm start -- "/path/to/storygraph_export.csv" storygraph
+```
+
+The importer expects `Title` and `Read Status`. It also reads the first author, last date read, star rating, format, ISBN and recognized genres from Tags. StoryGraph exports have no page counts, so those spines share one thickness. See the [example export](examples/storygraph.csv).
+
 ### Add covers and genres (optional)
 
-Goodreads exports have no covers or dedicated genre column. Your Bookshelves tags can supply genres. Add `--lookup` to fetch both from [Open Library](https://openlibrary.org).
+Goodreads and StoryGraph exports have no covers or dedicated genre column. Your Bookshelves or Tags can supply genres. For StoryGraph, add `storygraph` after the file path. Add `--lookup` to fetch both from [Open Library](https://openlibrary.org).
 
 ```sh
 npm start -- "/path/to/goodreads_library_export.csv" --lookup
@@ -80,7 +97,7 @@ Only `Name` or `Title` is required. Rename columns in a copy of the CSV to match
 
 If the same book is listed more than once, the shelf prefers Read, followed by Reading, followed by all other statuses. Within each group, a rated copy wins, then the latest finish date. Books finished in different years count as rereads and stay.
 
-For both sources, recognized genres are classics, fantasy, mystery, science-fiction, history, poetry, memoir, romance, horror, comics and fiction. The first match wins. Tags or formats such as manga, manhwa, manhua, webtoon or web comic set the type to Manga unless the format indicates audio. Other labels are discarded. Unknown reading statuses become Want to Read. Missing status with a finish year counts as Read.
+For all sources, recognized genres are classics, fantasy, mystery, science-fiction, history, poetry, memoir, romance, horror, comics and fiction. The first match wins. Tags or formats such as manga, manhwa, manhua, webtoon or web comic set the type to Manga unless the format indicates audio. Other labels are discarded. Unknown reading statuses become Want to Read. Missing status with a finish year counts as Read.
 
 ## How I made mine
 
@@ -108,7 +125,7 @@ art/covers/44767458.jpg
 art/spines/44767458.jpg
 ```
 
-For both Goodreads and Notion, a nonempty `Book Id` can contain only letters, numbers, underscores and hyphens. Other characters stop the import. If you see `Invalid Book Id`, correct the ID or clear that cell in a copy of the CSV.
+For Goodreads and Notion, a nonempty `Book Id` can contain only letters, numbers, underscores and hyphens. Other characters stop the import. If you see `Invalid Book Id`, correct the ID or clear that cell in a copy of the CSV.
 
 Use the ID exactly as written for the JPG filename, including capitalization. If the ID is blank or missing, lowercase the original title, replace each run of characters other than letters and digits with a dash and trim outer dashes, as in `winter-atlas.jpg`.
 
@@ -134,6 +151,7 @@ Covers belong to their publishers and artists. Check that you're comfortable wit
 
 ```sh
 npm run build -- "/path/to/goodreads_library_export.csv"
+npm run build -- "/path/to/storygraph_export.csv" storygraph
 npm run build -- "/path/to/books.csv" notion
 ```
 
@@ -157,7 +175,7 @@ Upload only the finished site. Never upload the original CSV or the whole projec
 
 ## Development
 
-Run `npm test` to check the importers and spine designs. Edit the viewer in `src/` and restart to rebuild. Generated files, CSV exports outside the two sample paths and ZIP archives are ignored by Git. Use made-up data in bug reports. The sample book artwork in `examples/demo` and the screenshot belong to their respective rights holders and are excluded from the code license.
+Run `npm test` to check the importers and spine designs. Edit the viewer in `src/` and restart to rebuild. Generated files, CSV exports outside the three sample paths and ZIP archives are ignored by Git. Use made-up data in bug reports. The sample book artwork in `examples/demo` and the screenshot belong to their respective rights holders and are excluded from the code license.
 
 ## Credits
 
