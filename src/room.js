@@ -92,7 +92,6 @@ let activeSweep;
 
 /** Switch the light. The new look opens as a circle from the button, in browsers that can do that. */
 lighting.addEventListener("click", () => {
-  const page = document.documentElement;
   requestedNight = !requestedNight;
   const change = () => {
     // A skipped transition can still run its callback after the next tap.
@@ -104,24 +103,30 @@ lighting.addEventListener("click", () => {
     setLighting();
     if (renderer) draw(performance.now()); // The browser takes its picture of the new look right after this
   };
+  const button = lighting.getBoundingClientRect();
+  const x = button.left + button.width / 2;
+  const y = button.top + button.height / 2;
+  const reach = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  sweep(change, () => [`circle(0px at ${x}px ${y}px)`, `circle(${reach}px at ${x}px ${y}px)`], 450);
+});
+
+/** Make a change and uncover the new look inside a growing shape, in browsers that can do that. */
+function sweep(change, clipPath, duration) {
+  const page = document.documentElement;
   if (activeSweep) {
     activeSweep.skipTransition();
     return change();
   }
   if (!document.startViewTransition || calm.matches) return change();
-  const button = lighting.getBoundingClientRect();
-  const x = button.left + button.width / 2;
-  const y = button.top + button.height / 2;
-  const reach = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
   page.classList.add("switching-light");
-  const sweep = document.startViewTransition(change);
-  activeSweep = sweep;
-  sweep.ready
+  const transition = document.startViewTransition(change);
+  activeSweep = transition;
+  transition.ready
     .then(() =>
       page.animate(
-        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${reach}px at ${x}px ${y}px)`] },
+        { clipPath: clipPath() },
         {
-          duration: 450,
+          duration,
           easing: "cubic-bezier(.45, 0, .25, 1)",
           fill: "both",
           pseudoElement: "::view-transition-new(root)",
@@ -129,17 +134,19 @@ lighting.addEventListener("click", () => {
       ),
     )
     .catch(() => {}); // Skipped, for example in a hidden tab: the light has still changed
-  sweep.finished.finally(() => {
+  transition.finished.finally(() => {
     activeSweep = undefined;
     page.classList.remove("switching-light");
   });
-});
+}
 
 const EYE = 1750; // Distance from the eye to the shelf front
 const DEPTH = 184; // How deep the shelves are
 const FRAME_Z = 13; // The case stands this far in front of the books
 const BEAM = 30;
 const POST = 24;
+const THIN = 0.38; // Size of the books on a closed shelf
+const THIN_HEIGHT = 112;
 const MARGIN = 140; // Extra picture above and below the screen, so fast scrolling shows no gap
 const SUN = new Vector3(0.44, -0.3, -0.85).normalize();
 const SKY = new Vector3(-0.2, -0.62, -0.76).normalize();
@@ -289,7 +296,7 @@ class Faces {
 const PAPER = new Color("#e9dfc9");
 
 /** A hardback: rounded spine, two boards, and the pages set a little lower. Parts: 0 spine, 1 front cover, 2 the rest. */
-function bookShape(w, h, d, cloth) {
+function bookShape(w, h, d, cloth, thin) {
   const f = new Faces();
   const bulge = Math.min(5, w * 0.13);
   const board = Math.min(2.4, w * 0.09);
@@ -507,6 +514,12 @@ function bookShape(w, h, d, cloth) {
   );
   const shape = f.build();
   shape.addGroup(0, spineEnd, 0);
+  if (thin) {
+    // Hundreds of these are drawn at once, so keep the number of parts low
+    shape.addGroup(spineEnd, jacketEnd - spineEnd, 1);
+    shape.addGroup(jacketEnd, f.index.length - jacketEnd, 2);
+    return shape;
+  }
   shape.addGroup(spineEnd, coverEnd - spineEnd, 1);
   shape.addGroup(coverEnd, jacketEnd - coverEnd, 3);
   shape.addGroup(jacketEnd, pagesEnd - jacketEnd, 2);
@@ -1054,7 +1067,7 @@ function lettering(book, width, height, sideways) {
  * Put a picture on a material once it has loaded. A cover is cropped to the shape of the book.
  * A failed picture shows lettering, and is tried again after about 1, 2, 4, 8, 16 and 32 s and when the device is back online.
  */
-function loadPicture(material, src, shape, missing, ready) {
+function loadPicture(material, src, shape, missing, ready, size) {
   const image = new Image();
   let tries = 0;
   let timer;
@@ -1069,7 +1082,13 @@ function loadPicture(material, src, shape, missing, ready) {
   };
   image.onload = () => {
     if (material.gone) return;
-    const texture = new Texture(image);
+    // A closed shelf shows hundreds of small books. Full pictures would fill a phone's memory.
+    const texture = size
+      ? canvasTexture(size.w, size.h, 3, pen => {
+          pen.imageSmoothingQuality = "high";
+          pen.drawImage(image, 0, 0, size.w, size.h);
+        })
+      : new Texture(image);
     texture.colorSpace = SRGBColorSpace;
     texture.anisotropy = 8;
     if (shape) {
@@ -1133,6 +1152,7 @@ class ShelfBook {
   shift = 0;
   before;
   after;
+  thin = false; // On a closed shelf
   constructor(book, place) {
     this.book = book;
     Object.assign(this, place); // x, y (bottom), w, h, d, z, lean, faceOut
@@ -1144,7 +1164,7 @@ class ShelfBook {
     this.spine = litMaterial({ roughness: 0.78, color: plain }, "book");
     this.cover = litMaterial({ roughness: 0.42, color: plain, vertexColors: true }, "book");
     this.jacket = litMaterial({ roughness: 0.6, color: plain }, "book");
-    this.mesh = new Mesh(bookShape(w, h, d, plain), [
+    this.mesh = new Mesh(bookShape(w, h, d, plain, this.thin), [
       this.spine,
       this.cover,
       cloth,
@@ -1166,12 +1186,17 @@ class ShelfBook {
       this.glow();
       this.wrapJacket();
     };
-    if (book.spineImage) loadPicture(this.spine, book.spineImage, 0, spineTitle, spineLoaded);
+    if (book.spineImage)
+      loadPicture(this.spine, book.spineImage, 0, spineTitle, spineLoaded, this.thin && { w, h });
     else if (book.spine) {
       const material = this.spine;
+      // Small books get the normal design, scaled down
+      const scale = this.thin ? THIN : 1;
       spineParts(book).then(cover => {
         if (material.gone) return;
-        material.map = canvasTexture(w, h, 4, pen => drawSpine(pen, book, cover, w, h));
+        material.map = canvasTexture(w / scale, h / scale, this.thin ? 1.2 : 4, pen =>
+          drawSpine(pen, book, cover, w / scale, h / scale),
+        );
         material.color.set("#fff");
         material.needsUpdate = true;
         spineLoaded();
@@ -1183,7 +1208,7 @@ class ShelfBook {
       spineLoaded();
     }
     // A neighbouring book can be shorter, tilted, or set farther back.
-    this.loadCover();
+    if (!this.thin) this.loadCover();
   }
   wrapJacket() {
     const photo = this.cover.map?.image,
@@ -1234,6 +1259,7 @@ class ShelfBook {
   /** How much each picture shines by itself, so it stays readable in this light. */
   glow() {
     if (!this.mesh) return;
+    if (this.thin) this.mesh.castShadow = !night; // Too faint to see at night, and slow to draw
     if (this.spine.emissiveMap) this.spine.emissive.setScalar(night ? 0.19 : 0.025);
     if (this.jacket.emissiveMap) this.jacket.emissive.setScalar(night ? 0.13 : 0.028);
     if (this.cover.emissiveMap)
@@ -1349,7 +1375,8 @@ const chance = text => [...text].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9
 
 /**
  * Divide the sections over the compartments.
- * A section has: label, books, and optionally note (small text on the right), wall color, single (use one compartment) and onOpen.
+ * A section has: label, books, and optionally note (small text on the right), wall color and onPress (for its name).
+ * A thin section is a closed shelf: one low compartment with small books, pressed as a whole. It needs an id.
  */
 function depthOf(book) {
   return Math.min(DEPTH - 2, book.depth ?? Math.round(book.spineHeightPx * 0.67));
@@ -1357,16 +1384,45 @@ function depthOf(book) {
 
 function layOut(sections, top, built) {
   const width = innerWidthOfPage();
-  const columns = width < 700 ? 1 : width < 1080 ? 2 : width < 1750 ? 3 : 4;
+  const thinColumns = width < 700 ? 1 : width < 1750 ? 2 : 3;
+  // An opened shelf takes over the row it was in, so it stays where it was pressed.
+  const opened = sections.some(s => s.thin) ? sections.findIndex(s => !s.thin) : -1;
+  if (opened > 0) {
+    sections = [...sections];
+    sections.splice(opened - (opened % thinColumns), 0, ...sections.splice(opened, 1));
+  }
+  const cubbies = [];
+  const place = { y: top, catPlaced: false };
+  // Thin and normal shelves never share a row
+  for (let i = 0; i < sections.length; ) {
+    const { thin } = sections[i];
+    let end = i + 1;
+    while (end < sections.length && sections[end].thin === thin) end++;
+    const columns = thin ? thinColumns : width < 700 ? 1 : width < 1080 ? 2 : width < 1750 ? 3 : 4;
+    layOutRows(sections.slice(i, end), {
+      cubbies,
+      place,
+      width,
+      columns,
+      thin,
+      opened: opened >= 0,
+      built,
+    });
+    i = end;
+  }
+  return { cubbies, height: place.y + 46 };
+}
+
+function layOutRows(sections, { cubbies, place: at, width, columns, thin, opened, built }) {
+  const top = at.y;
+  const from = cubbies.length;
   const inner = (width - POST * (columns + 1)) / columns;
   // Scale the entire six-compartment example together at narrower desktop widths.
   const arranged = columns === 3 && sections[0]?.arranged;
-  const scale = arranged ? Math.min(1, (inner - 38) / 436) : 1;
-  const height = Math.round(320 * scale);
-  const cubbies = [];
-  let catPlaced = false;
+  const scale = thin ? THIN : arranged ? Math.min(1, (inner - 38) / 436) : 1;
+  const height = thin ? THIN_HEIGHT : Math.round(320 * scale);
   const open = (section, first) => {
-    const i = cubbies.length;
+    const i = cubbies.length - from;
     const cubby = {
       section,
       first,
@@ -1386,15 +1442,22 @@ function layOut(sections, top, built) {
         ? [...section.books]
         : section.books.map(book => ({
             ...book,
-            spineWidthPx: Math.floor(book.spineWidthPx * scale),
+            spineWidthPx: Math.max(5, Math.floor(book.spineWidthPx * scale)),
             spineHeightPx: Math.round(book.spineHeightPx * scale),
             depth: Math.floor(depthOf(book) * scale),
           }));
     let count = 0;
     do {
       const cubby = open(section, count === 0);
+      // An opened shelf keeps its first compartment free for the word Close
       const wantsCat =
-        inner >= 230 && !catPlaced && (cubbies.length === Math.min(2, columns) || queue.length < 5);
+        inner >= 230 &&
+        !at.catPlaced &&
+        (opened
+          ? thin
+            ? cubbies.some(c => !c.section.thin)
+            : count === 1
+          : cubbies.length === Math.min(2, columns) || queue.length < 5);
       const pad = 9;
       const decor = wantsCat
         ? Math.min(226 * scale, inner - pad * 2 - Math.max(50, (queue[0]?.spineWidthPx ?? 0) + 1))
@@ -1403,14 +1466,14 @@ function layOut(sections, top, built) {
       if (wantsCat) {
         cubby.cat = true;
         cubby.scale = decor / 200;
-        catPlaced = true;
+        at.catPlaced = true;
       }
       let x = cubby.x + pad;
       const floor = -(cubby.y + height);
       // Now and then one book faces forward
       let facing = null;
 
-      if (!wantsCat && (arranged || inner > 330) && queue.length > 3) {
+      if (!wantsCat && !thin && (arranged || inner > 330) && queue.length > 3) {
         if (arranged) facing = queue[0].displayPosition == null ? null : queue[0];
         else if (count % 2 === 0)
           facing =
@@ -1439,7 +1502,7 @@ function layOut(sections, top, built) {
       }
       if (!row.length && queue.length && !facing) row.push(queue.shift()); // Never get stuck
       // Share a short tail between shelves instead of stranding the last book.
-      if (!arranged && !section.single && queue.length > 0 && queue.length < 4) {
+      if (!arranged && !thin && queue.length > 0 && queue.length < 4) {
         while (queue.length < 4 && row.length > 3) {
           const last = row.pop();
           used -= last.spineWidthPx + 1;
@@ -1457,6 +1520,7 @@ function layOut(sections, top, built) {
           yaw: 0,
           lean: 0,
           faceOut: false,
+          thin,
           ...more,
         });
         // Layout uses the same book objects unless the dimensions have been scaled.
@@ -1490,7 +1554,7 @@ function layOut(sections, top, built) {
         if (end && before && !before.faceOut && spare > 12 && !wantsCat) {
           // Pivot on the lower corner until the spine touches the shorter of the two books.
           const h = book.spineHeightPx;
-          const inset = Math.min(spare * 0.83, 33);
+          const inset = Math.min(spare * 0.83, 33 * scale);
           const lean = Math.max(Math.asin(inset / h), Math.atan(inset / before.h)) || 0;
           const contact = Math.min(h * Math.sin(lean), before.h * Math.tan(lean));
           x += contact - 1;
@@ -1498,7 +1562,7 @@ function layOut(sections, top, built) {
           return;
         }
         if (end && wantsCat && spare > 1) {
-          const yaw = -Math.asin(Math.min(16, spare * 0.76) / depthOf(book));
+          const yaw = -Math.asin(Math.min(16 * scale, spare * 0.76) / depthOf(book));
           place(book, { yaw, z: -2 });
           return;
         }
@@ -1507,13 +1571,34 @@ function layOut(sections, top, built) {
       });
       if (facing && slot === row.length) placeFacing();
       count++;
-    } while (queue.length && !section.single);
-    cubbies.at(-1).left = queue.length;
+    } while (queue.length && !thin);
+    cubbies.at(-1).last = true;
   }
   // Fill the last row with empty compartments, like a real bookcase
-  while (cubbies.length % columns) open({ label: "", books: [] }, true);
-  const bottom = top + Math.ceil(cubbies.length / columns) * (height + BEAM);
-  return { cubbies, height: bottom + 46, columns };
+  while ((cubbies.length - from) % columns) open({ label: "", books: [] }, true);
+  at.y = top + ((cubbies.length - from) / columns) * (height + BEAM);
+}
+
+/** Where the shelf with this id begins and ends on the page. */
+export function shelfPlace(id) {
+  const own = shelves.cubbies.filter(c => c.section.id === id);
+  return own.length && { top: own[0].y, bottom: own.at(-1).y + own.at(-1).h + BEAM };
+}
+
+/** Open or close a shelf. The new shelves unfold from the place that was pressed. */
+export function unfold(id, change) {
+  sweep(
+    () => {
+      change();
+      if (renderer) draw(performance.now());
+    },
+    () => {
+      const from = Math.min(innerHeight - 1, Math.max(0, shelfPlace(id).top - scrollY));
+      const rest = Math.max(0, innerHeight - from - THIN_HEIGHT - BEAM);
+      return [`inset(${from}px 0 ${rest}px 0)`, "inset(0)"];
+    },
+    380,
+  );
 }
 
 /** Stroke the cat and it purrs for a moment. */
@@ -1547,9 +1632,12 @@ export function showShelves(sections) {
   root.style.height = `${shelves.height - top}px`;
   const parts = [];
   for (const cubby of shelves.cubbies) {
+    const { thin } = cubby.section;
     for (const item of cubby.items) {
-      const button = document.createElement("button");
-      button.type = "button";
+      if (thin && renderer) break; // Pressed as a whole
+      const button = document.createElement(thin ? "span" : "button");
+      if (thin) button.setAttribute("aria-hidden", "true");
+      else button.setAttribute("type", "button");
       button.className = "book-slot";
       const name = `${item.book.title}${item.book.author ? ` by ${item.book.author}` : ""}`;
       button.setAttribute("aria-label", name);
@@ -1574,29 +1662,36 @@ export function showShelves(sections) {
         }
       }
       item.button = button;
-      button.shelfItem = item;
+      if (!thin) button.shelfItem = item;
       parts.push(button);
     }
     if (!cubby.section.label) continue;
-    const { onOpen } = cubby.section;
-    const ledge = document.createElement(onOpen ? "button" : cubby.first ? "h2" : "span");
+    const { id, onPress } = cubby.section;
+    const ledge = document.createElement(onPress ? "button" : cubby.first ? "h2" : "span");
     ledge.className = "shelf-label";
     ledge.textContent = cubby.section.label;
-    if (!cubby.first && !onOpen) ledge.setAttribute("aria-hidden", "true");
-    if (onOpen) {
+    if (!cubby.first) ledge.setAttribute("aria-hidden", "true");
+    if (onPress) {
       ledge.type = "button";
-      ledge.addEventListener("click", onOpen);
+      ledge.setAttribute("aria-expanded", String(!thin));
+      if (cubby.first) ledge.dataset.shelf = id;
+      else ledge.tabIndex = -1;
+      ledge.addEventListener("click", onPress);
+    }
+    if (thin) {
+      ledge.classList.add("closed-shelf");
+      ledge.setAttribute("aria-label", `${cubby.section.label}, ${cubby.section.note}`);
     }
     Object.assign(ledge.style, {
       left: `${cubby.x}px`,
-      top: `${cubby.y + cubby.h - top}px`,
+      top: `${cubby.y + (thin ? 0 : cubby.h) - top}px`,
       width: `${cubby.w}px`,
-      height: `${BEAM}px`,
+      height: `${BEAM + (thin ? cubby.h : 0)}px`,
     });
     parts.push(ledge);
   }
   const home = shelves.cubbies.find(c => c.cat);
-  if (home && renderer) {
+  if (home && renderer && !home.section.thin) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "book-slot";
@@ -1649,7 +1744,7 @@ function furnish() {
 }
 
 /** The name on the front edge of a shelf, printed on the wood so that light and shadow fall on it. */
-function labelMesh({ section, first, left, cat: tail, x, y, w, h }) {
+function labelMesh({ section, first, last, cat: tail, x, y, w, h }) {
   const texture = canvasTexture(w, BEAM, 3, pen => {
     pen.fillStyle = night ? "#fff0cc" : "#37322d";
     pen.textBaseline = "middle";
@@ -1667,8 +1762,9 @@ function labelMesh({ section, first, left, cat: tail, x, y, w, h }) {
         return sum + pen.measureText(c).width;
       }, 0);
     let wide = measure();
-    if (wide > w - 90) {
-      size *= (w - 90) / wide;
+    const free = w - (section.thin ? 156 : 90); // Clear of the note, which is on one side
+    if (wide > free) {
+      size *= free / wide;
       wide = measure();
     }
     pen.textAlign = "left";
@@ -1679,7 +1775,7 @@ function labelMesh({ section, first, left, cat: tail, x, y, w, h }) {
       pen.fillText(c, at, BEAM / 2 + 6);
       at += pen.measureText(c).width;
     });
-    const note = section.single ? (left ? `+${left}` : "") : first ? (section.note ?? "") : "";
+    const note = first || (last && section.onPress) ? (section.note ?? "") : "";
     pen.font = `600 14px ${LABEL_FONT}`;
     pen.globalAlpha = 1;
     // The cat sleeps on the right and its tail hangs over that end
@@ -1806,7 +1902,7 @@ function draw(now) {
 
   for (const cubby of shelves.cubbies) {
     const away = Math.max(cubby.y - (top + height), top - (cubby.y + cubby.h));
-    if (away < 350) reveal(cubby);
+    if (away < (cubby.section.thin ? 60 : 350)) reveal(cubby);
     else if (cubby.reused || away > 2200) hide(cubby);
   }
   for (const [light, direction] of [

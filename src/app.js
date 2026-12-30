@@ -1,5 +1,5 @@
 import { createImporter } from "./import.js";
-import { pulledOut, pullOut, showShelves } from "./room.js?v=23";
+import { pulledOut, pullOut, shelfPlace, showShelves, unfold } from "./room.js?v=24";
 import { setupSearch } from "./search.js?v=4";
 import { clothDesign, readableTextColor } from "./spine.js";
 
@@ -34,8 +34,7 @@ let retryTimer;
 let browserImportPromise;
 const state = {
   view: "year", // "year" | "themed"
-  themedMode: "grid", // "grid" | "expanded"
-  focusedTheme: null, // theme id when inspecting a single themed shelf
+  focusedTheme: null, // id of the opened genre shelf
   status: "All",
   type: "all",
   year: "all",
@@ -52,7 +51,6 @@ const ratingSummary = /** @type {HTMLElement} */ (ratingFilter.querySelector("su
 const ratingOptions = ratingFilter.querySelector("div");
 const resetBtn = document.getElementById("reset-btn");
 const shelvesRoot = document.getElementById("shelves-root");
-const themeBar = document.getElementById("theme-bar");
 const emptyNote = document.getElementById("empty-note");
 let lastPointerType = "mouse";
 let suppressNextClick = false;
@@ -287,69 +285,51 @@ function yearSections(shown) {
 
 const countText = list => `${list.length} ${list.length === 1 ? "book" : "books"}`;
 
+/** Open a genre shelf in place, or close the open one. The shelf stays under the pointer. */
 function openTheme(id) {
-  const previous = state.focusedTheme;
-  state.focusedTheme = id;
-  writeHashRoute();
-  render();
-  if (previous) {
-    const label = THEME_BY_ID.get(previous)?.label;
-    [...shelvesRoot.querySelectorAll("button.shelf-label")]
-      .find(btn => btn.textContent === label)
-      ?.focus();
-    return;
-  }
-  themeBar.firstElementChild.focus();
-  window.scrollTo({ top: 0, behavior: "instant" });
+  const shelf = id ?? state.focusedTheme;
+  unfold(shelf, () => {
+    const before = shelfPlace(shelf).top - scrollY;
+    state.focusedTheme = id;
+    writeHashRoute();
+    render();
+    const place = shelfPlace(shelf);
+    // Move it up only as far as needed to show the whole shelf
+    const highest = Math.max(0, innerHeight - (place.bottom - place.top));
+    const after = Math.max(0, id ? Math.min(before, highest) : before);
+    window.scrollTo({ top: place.top - after, behavior: "instant" });
+    /** @type {HTMLElement | null} */ (shelvesRoot.querySelector(`[data-shelf="${shelf}"]`))?.focus(
+      { preventScroll: true },
+    );
+  });
 }
 
-/** One compartment per theme, or all books of every theme, or only the opened theme. */
+/** Go to the opened shelf when a link points at it. */
+function showOpened() {
+  const place = state.focusedTheme && shelfPlace(state.focusedTheme);
+  if (place) window.scrollTo({ top: place.top, behavior: "instant" });
+}
+
+/** A thin shelf per genre. The opened one shows its books at normal size. */
 function themeSections(shown) {
   const groups = Map.groupBy(shown, book => (THEME_BY_ID.has(book.shelf) ? book.shelf : "other"));
   if (state.focusedTheme !== null && !groups.has(state.focusedTheme)) {
     state.focusedTheme = null;
     writeHashRoute();
   }
-  const single = !state.focusedTheme && state.themedMode === "grid";
-  return THEMED_SHELVES.filter(
-    theme => groups.has(theme.id) && (!state.focusedTheme || theme.id === state.focusedTheme),
-  ).map(theme => ({
-    label: theme.label,
-    wall: theme.wall,
-    books: sortThemeBooks(groups.get(theme.id)),
-    note: countText(groups.get(theme.id)),
-    single,
-    onOpen: state.focusedTheme ? undefined : () => openTheme(theme.id),
-  }));
-}
-
-/** The line above the themed shelves: switch between one shelf per theme and all books, or go back. */
-function renderThemeBar() {
-  themeBar.hidden = state.view !== "themed";
-  themeBar.replaceChildren();
-  const button = (text, active, onClick) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "pill" + (active ? " active" : "");
-    btn.textContent = text;
-    if (!state.focusedTheme) btn.setAttribute("aria-pressed", String(active));
-    btn.addEventListener("click", onClick);
-    themeBar.append(btn);
-  };
-  if (state.focusedTheme) {
-    button("← All themes", false, () => openTheme(null));
-    return;
-  }
-  for (const [mode, text] of [
-    ["grid", "One shelf each"],
-    ["expanded", "All books"],
-  ]) {
-    button(text, state.themedMode === mode, () => {
-      state.themedMode = mode;
-      render();
-      themeBar.querySelector(".active").focus();
-    });
-  }
+  return THEMED_SHELVES.filter(theme => groups.has(theme.id)).map(({ id, label, wall }) => {
+    const books = sortThemeBooks(groups.get(id));
+    const open = id === state.focusedTheme;
+    return {
+      id,
+      label,
+      wall,
+      books,
+      thin: !open,
+      note: open ? "Close" : countText(books),
+      onPress: () => openTheme(open ? null : id),
+    };
+  });
 }
 
 /** Mouse: a click opens the details. Touch: the first tap pulls the book out, the second opens the details. */
@@ -397,7 +377,6 @@ function render() {
   if (!isFiltered && state.view === "year" && allBooks[0]?.displayPosition != null) {
     for (const section of sections) section.arranged = true;
   }
-  renderThemeBar();
   emptyNote.hidden = shown.length > 0;
   showShelves(sections);
 }
@@ -417,6 +396,7 @@ for (const tab of viewTabsWrap.querySelectorAll(".view-tab")) {
 window.addEventListener("hashchange", () => {
   readHashRoute();
   render();
+  showOpened();
 });
 
 // Track input modality so touch uses tap-to-reveal / horizontal finger-scrub while mouse keeps instant hover
@@ -700,6 +680,7 @@ async function init() {
     initialBooks = data.books || [];
     if (importedLocally) return;
     loadBooks(initialBooks);
+    showOpened();
   } catch (err) {
     if (importedLocally) return;
     countEl.textContent = "Could not load the books.";
