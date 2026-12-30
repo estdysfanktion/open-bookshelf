@@ -148,6 +148,8 @@ export function createImporter({ parse, CsvError }) {
         /** @type {string[][]} */
         const [header] = parse(text, { bom: true, skip_empty_lines: true, delimiter, to: 1 });
         const keys = header?.map(key => key.trim().toLowerCase()) ?? [];
+        // A single Name or Title column gives no evidence of a delimiter.
+        if (keys.length < 2) return false;
         return notion
           ? keys.includes("name") || keys.includes("title")
           : keys.includes("title") && keys.includes("exclusive shelf");

@@ -222,6 +222,16 @@ test("Notion column names can contain commas in a semicolon export", () => {
   assert.equal(book.yearCompleted, "2024");
 });
 
+test("a semicolon in a title does not make a single Notion column ambiguous", () => {
+  for (const parse of [importBooks, browserImportBooks]) {
+    const books = parse('Name\nRain; Again\n"Blue, Green"', "notion");
+    assert.deepEqual(
+      books.map(book => book.title),
+      ["Rain; Again", "Blue, Green"],
+    );
+  }
+});
+
 test("ambiguous Notion headers cannot turn private notes into titles", () => {
   const csv = "Notes;Name;Private,Name\nfoo;secret;end,Actual";
   assert.throws(() => importBooks(csv, "notion"), /Ambiguous CSV headers/);
