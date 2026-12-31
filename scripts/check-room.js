@@ -12,7 +12,8 @@ async function shelfPage(t, viewport, args, ready, count = 1) {
   const page = await browser.newPage({ viewport, reducedMotion: "reduce" });
   // Runs before the workspace is removed, as spines may still be loading from it
   t.after(async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    // This throws if the page crashed. Carry on, or the browser stays open and the run never ends.
+    await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => {});
     await browser.close();
   });
   const cwd = workspace(t);
