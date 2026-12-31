@@ -44,21 +44,60 @@ export function setupSearch(books, openDetails) {
         (a, b) =>
           collator.compare(a.title, b.title) || collator.compare(a.author ?? "", b.author ?? ""),
       )
-      .map((book, index) => {
-        const row = document.createElement("div");
-        row.id = `match-${index}`;
-        row.setAttribute("role", "option");
-        const name = document.createElement("span");
-        name.textContent = book.title;
-        const author = document.createElement("small");
-        author.textContent = book.author;
-        row.append(name, author);
-        return { book, row, key: searchKey(`${book.title} ${book.author ?? ""}`) };
-      });
+      .map((book, index) => ({
+        book,
+        id: `match-${index}`,
+        key: searchKey(`${book.title} ${book.author ?? ""}`),
+      }));
   let entries = buildEntries(books);
 
   let matches = [];
   let selected;
+
+  function buildRow({ book, id }) {
+    const row = document.createElement("div");
+    row.id = id;
+    row.setAttribute("role", "option");
+    const name = document.createElement("span");
+    name.textContent = book.title;
+    const author = document.createElement("small");
+    author.textContent = book.author;
+    row.append(name, author);
+    return row;
+  }
+
+  // Rows are added as the reader nears them. An empty block stands in for the
+  // rest, so the scrollbar covers every match. A row is at least this tall.
+  const rowHeight = 44;
+  const unseen = document.createElement("div");
+  let shown = 0;
+  function addRows(amount) {
+    const next = matches.slice(shown, shown + amount);
+    for (const entry of next) {
+      entry.row ??= buildRow(entry);
+      entry.row.setAttribute("aria-posinset", String(++shown));
+      entry.row.setAttribute("aria-setsize", String(matches.length));
+    }
+    unseen.before(...next.map(entry => entry.row));
+    unseen.style.height = (matches.length - shown) * rowHeight + "px";
+  }
+  function fillView() {
+    if (!dialog.open || shown >= matches.length) return;
+    const bottom = list.scrollTop + list.clientHeight;
+    const atEnd = bottom >= list.scrollHeight - 1;
+    const gap = bottom + 1000 - unseen.offsetTop;
+    if (gap <= 0) return;
+    addRows(Math.ceil(gap / rowHeight));
+    if (atEnd) list.scrollTop = list.scrollHeight;
+  }
+  list.addEventListener("scroll", fillView);
+  new ResizeObserver(fillView).observe(list);
+  // Only the scrollbar is outside the rows. Rows added while it is dragged
+  // would change the list's height and stop the drag early.
+  list.addEventListener("pointerdown", event => {
+    if (event.target === list) addRows(matches.length);
+  });
+
   function select(entry) {
     selected?.row.setAttribute("aria-selected", "false");
     selected = entry;
@@ -67,6 +106,7 @@ export function setupSearch(books, openDetails) {
       input.removeAttribute("aria-activedescendant");
       return;
     }
+    if (!entry.row?.isConnected) addRows(50);
     const { row, book } = entry;
     row.setAttribute("aria-selected", "true");
     input.setAttribute("aria-activedescendant", row.id);
@@ -97,7 +137,7 @@ export function setupSearch(books, openDetails) {
     const motion = matches.length > 0 && !matchMedia("(prefers-reduced-motion: reduce)").matches;
     const visible = new Map();
     if (motion) {
-      for (const { row } of matches) {
+      for (const { row } of matches.slice(0, shown)) {
         if (row.offsetTop > list.scrollTop + list.clientHeight) break;
         if (row.offsetTop + row.offsetHeight >= list.scrollTop)
           visible.set(row, row.offsetTop - list.scrollTop);
@@ -105,13 +145,15 @@ export function setupSearch(books, openDetails) {
     }
     const terms = searchKey(input.value).trim().split(/\s+/);
     matches = entries.filter(({ key }) => terms.every(term => key.includes(term)));
-    list.replaceChildren(...matches.map(entry => entry.row));
+    list.replaceChildren(unseen);
+    shown = 0;
+    addRows(50);
     list.scrollTop = 0;
     count.textContent = matches.length + " of " + entries.length;
     dialog.querySelector(".no-matches").hidden = !!matches.length;
     select(matches[0]);
     if (!motion) return;
-    for (const { row } of matches) {
+    for (const { row } of matches.slice(0, shown)) {
       if (row.offsetTop > list.clientHeight) break;
       row.getAnimations().forEach(animation => animation.cancel());
       const previous = visible.get(row);

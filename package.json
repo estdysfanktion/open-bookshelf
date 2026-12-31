@@ -11,7 +11,7 @@
     "spines": "node scripts/spines.js",
     "build": "node scripts/build.js",
     "test": "node --test",
-    "test:room": "node --test scripts/check-room.js",
+    "test:room": "node --test scripts/check-room.js scripts/check-search.js",
     "check:fast": "for file in scripts/*.js src/*.js; do node --check \"$file\" || exit 1; done && biome format . && node check.mjs",
     "check": "npm run check:fast && npm test && npm run build -- demo && npm run test:room"
   },
