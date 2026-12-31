@@ -1652,10 +1652,17 @@ export function showShelves(sections) {
       button.style.setProperty("--cover", `${item.d + 10}px`);
       if (!renderer) {
         const image = item.faceOut ? item.book.coverImage : item.book.spineImage;
-        if (image)
-          button.style.background = `url("${image}") center / 100% 100% ${item.book.spineColor}`;
-        else {
-          button.style.background = item.book.spineColor;
+        button.style.background = item.book.spineColor;
+        if (image) {
+          const art = document.createElement("img");
+          art.alt = "";
+          art.loading = "lazy"; // Before src, or it loads at once
+          art.style.cssText =
+            "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
+          art.addEventListener("error", () => art.remove()); // Leave the plain spine color
+          art.src = image;
+          button.append(art);
+        } else {
           button.style.color = item.book.textColor;
           button.style.writingMode = "vertical-rl";
           button.textContent = item.book.title;

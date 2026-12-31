@@ -8,13 +8,18 @@ import { contrast, rgb } from "./design.js";
 import { workspace } from "./fixtures/workspace.js";
 
 async function shelfPage(t, viewport, args, ready, count = 1) {
+  const browser = await chromium.launch({ args });
+  const page = await browser.newPage({ viewport, reducedMotion: "reduce" });
+  // Runs before the workspace is removed, as spines may still be loading from it
+  t.after(async () => {
+    // This throws if the page crashed. Carry on, or the browser stays open and the run never ends.
+    await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => {});
+    await browser.close();
+  });
   const cwd = workspace(t);
   execFileSync(process.execPath, [resolve("scripts/build.js")], { cwd });
   const dist = cwd + "/dist";
   const books = JSON.parse(readFileSync(dist + "/data/books.json")).books.slice(0, count);
-  const browser = await chromium.launch({ args });
-  t.after(() => browser.close());
-  const page = await browser.newPage({ viewport, reducedMotion: "reduce" });
   await page.route("**/*", async route => {
     const { pathname, hostname } = new URL(route.request().url());
     if (hostname !== "shelf.test") return route.abort();
@@ -204,12 +209,11 @@ test("keyboard access to shelves, details and search", async t => {
   const hidden = await slots.evaluateAll(nodes =>
     nodes
       .filter(node => {
-        const style = getComputedStyle(node);
         return (
           !node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
           !node.clientWidth ||
           !node.clientHeight ||
-          (style.backgroundImage === "none" && !node.textContent.trim())
+          (!node.querySelector("img[src]") && !node.textContent.trim())
         );
       })
       .map(node => node.getAttribute("aria-label")),
@@ -253,6 +257,47 @@ test("keyboard access to shelves, details and search", async t => {
   await page.keyboard.press("Escape");
   assert.equal(await label.getAttribute("aria-expanded"), "false");
   assert.ok(await focused(label));
+});
+
+test("without WebGL, spines load near the screen and a failed one leaves its plain color", async t => {
+  const { page, book } = await shelfPage(t, { width: 390, height: 844 }, ["--disable-webgl"]);
+  const books = Array.from({ length: 400 }, (_, i) => ({
+    ...book,
+    id: String(i),
+    title: `Book ${i}`,
+    spineImage: `${book.spineImage}?${i}`,
+    coverImage: `${book.coverImage}?${i}`,
+  }));
+  const requested = new Set();
+  await page.route("**/data/books.json", route => route.fulfill({ json: { books } }));
+  await page.route("**/*.jpg?*", route => {
+    const id = new URL(route.request().url()).search.slice(1);
+    requested.add(id);
+    return id === "0" ? route.abort() : route.fallback();
+  });
+  await page.goto("https://shelf.test/index.html");
+  const slot = i => page.getByRole("button", { name: `Book ${i} by`, exact: false });
+  const loaded = i =>
+    slot(i)
+      .locator("img")
+      .evaluate(async img => {
+        if (!(img instanceof HTMLImageElement)) throw new Error("Missing spine");
+        await img.decode();
+        return img.naturalWidth > 0;
+      });
+  await slot(1).waitFor();
+  assert.ok(await loaded(1));
+  await page.waitForLoadState("networkidle");
+  assert.ok(requested.size < 200, `${requested.size} of 400 spines requested before scrolling`);
+  assert.ok(!requested.has("399"), "The last spine was requested before scrolling");
+
+  await slot(0).locator("img").waitFor({ state: "detached" });
+  const color = await slot(0).evaluate(node => getComputedStyle(node).backgroundColor);
+  assert.deepEqual(color.match(/\d+/g)?.map(Number), rgb(book.spineColor));
+
+  await slot(399).scrollIntoViewIfNeeded();
+  assert.ok(await loaded(399));
+  assert.ok(requested.has("399"));
 });
 
 for (const width of [390, 800]) {
