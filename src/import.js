@@ -87,32 +87,33 @@ function decodeCsv(csv) {
  * Keep one copy when a library lists several editions of a book. A finished copy wins, then a rated one, then the latest.
  * Copies finished in different years are rereads and all stay.
  * @template {{ title: string, author: string, status: string, yearCompleted?: string, rating?: number }} T
- * @param {{ date: string, book: T, key?: string }[]} entries
+ * @param {{ date: string, book: T }[]} entries
  * @returns {T[]}
  */
 function withoutDuplicates(entries) {
-  /** @type {{ date: string, book: T, key?: string }[]} */
+  /** @type {{ date: string, book: T }[]} */
   const kept = [];
+  /** @type {Map<string, number[]>} */
+  const byTitleAndAuthor = new Map();
   for (const entry of entries) {
     const { book } = entry;
     const title = unbracketVolumes(book.title).replace(/\s*\([^()]*\)/g, "");
-    entry.key = `${title}|${book.author}`
+    const key = `${title}|${book.author}`
       .normalize("NFC")
       .toLowerCase()
       .replaceAll("×", " x ")
       .replace(/\bvol(ume)?\b/g, "")
       .replace(/[^\p{L}\p{N}\p{M}|]+/gu, " ")
       .replace(/ ?\| ?/, "|");
-    const index = kept.findIndex(
-      other =>
-        other.key === entry.key &&
-        !(
-          other.book.yearCompleted &&
-          book.yearCompleted &&
-          other.book.yearCompleted !== book.yearCompleted
-        ),
-    );
-    if (index < 0) {
+    const indices = byTitleAndAuthor.get(key);
+    // A replacement can change the year, so check the current copies in their original order.
+    const index = indices?.find(i => {
+      const year = kept[i].book.yearCompleted;
+      return !year || !book.yearCompleted || year === book.yearCompleted;
+    });
+    if (index === undefined) {
+      if (indices) indices.push(kept.length);
+      else byTitleAndAuthor.set(key, [kept.length]);
       kept.push(entry);
       continue;
     }

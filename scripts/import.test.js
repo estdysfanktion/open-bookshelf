@@ -161,6 +161,25 @@ Hare,Ash,read,2024/01/01,0
   );
 });
 
+test("an undated copy replaces the first compatible reread in place", () => {
+  const books = importBooks(`Title,Author,Exclusive Shelf,Date Read,My Rating
+Owl,Ash,read,2021/01/01,0
+Fox,Ash,read,2022/01/01,0
+Owl,Ash,read,2023/01/01,0
+Owl,Ash,read,,5
+Owl,Ash,read,2024/01/01,4
+Owl,Ash,read,2021/01/01,3`);
+  assert.deepEqual(
+    books.map(book => [book.title, book.yearCompleted, book.rating]),
+    [
+      ["Owl", "2024", 4],
+      ["Fox", "2022", undefined],
+      ["Owl", "2023", undefined],
+      ["Owl", "2021", 3],
+    ],
+  );
+});
+
 test("spines use the author's name even when the export ends it with a symbol", () => {
   const [book] = importBooks("Title,Author,Exclusive Shelf\nAtlas,Mira Vale ★,read");
   assert.equal(book.spineAuthor, "Vale");
