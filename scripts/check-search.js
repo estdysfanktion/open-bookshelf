@@ -8,7 +8,8 @@ const code = readFileSync("src/search.js", "utf8").replaceAll("export ", "");
 
 /** Search on its own page with made-up books. Every tenth title wraps. */
 async function searchPage(t, width = 1100) {
-  const browser = await chromium.launch();
+  // Headless Chromium hides scrollbars, which one test drags.
+  const browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width, height: 800 } });
   const errors = [];
@@ -89,6 +90,21 @@ test("scrolling reaches every result, on desktop and phone widths", async t => {
 
   await page.locator("#search-books").click();
   assert.equal((await view(page)).first, 1, "search reopens at the top");
+});
+
+test("dragging the scrollbar down reaches the last result", async t => {
+  const page = await searchPage(t);
+  const box = await page.locator("#matches").boundingBox();
+  const x = box.x + box.width - 6;
+  await page.mouse.move(x, box.y + 24);
+  await page.mouse.down();
+  // Many small moves, as wrapped titles make the list grow during the drag.
+  for (let i = 1; i <= 24; i++) {
+    await page.mouse.move(x, box.y + 24 + (i / 24) * (box.height + 16));
+    await page.waitForTimeout(16);
+  }
+  await page.mouse.up();
+  assert.equal((await view(page)).last, total);
 });
 
 test("arrow keys walk the whole list and Enter opens the active book", async t => {

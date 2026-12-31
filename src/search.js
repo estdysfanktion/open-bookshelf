@@ -92,6 +92,11 @@ export function setupSearch(books, openDetails) {
   }
   list.addEventListener("scroll", fillView);
   new ResizeObserver(fillView).observe(list);
+  // Only the scrollbar is outside the rows. Rows added while it is dragged
+  // would change the list's height and stop the drag early.
+  list.addEventListener("pointerdown", event => {
+    if (event.target === list) addRows(matches.length);
+  });
 
   function select(entry) {
     selected?.row.setAttribute("aria-selected", "false");
