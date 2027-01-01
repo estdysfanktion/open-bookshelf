@@ -81,14 +81,31 @@ export function setupSearch(books, openDetails) {
     unseen.before(...next.map(entry => entry.row));
     unseen.style.height = (matches.length - shown) * rowHeight + "px";
   }
+  /** Add rows, and stay at the end of the list if the reader is there. */
+  function growList(amount) {
+    const atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
+    addRows(amount);
+    if (atEnd) list.scrollTop = list.scrollHeight;
+  }
+  // The rest is built in small batches while the browser is idle. A jump or a
+  // drag then finds the whole list ready, as does the browser's own search.
+  const whenIdle = window.requestIdleCallback ?? (run => setTimeout(run, 30));
+  let waiting = false;
+  function buildRest() {
+    if (waiting || !dialog.open || shown >= matches.length) return;
+    waiting = true;
+    whenIdle(() => {
+      waiting = false;
+      if (dialog.open) growList(100);
+      buildRest();
+    });
+  }
   function fillView() {
     if (!dialog.open || shown >= matches.length) return;
     const bottom = list.scrollTop + list.clientHeight;
-    const atEnd = bottom >= list.scrollHeight - 1;
     const gap = bottom + 1000 - unseen.offsetTop;
     if (gap <= 0) return;
-    addRows(Math.ceil(gap / rowHeight));
-    if (atEnd) list.scrollTop = list.scrollHeight;
+    growList(Math.ceil(gap / rowHeight));
   }
   list.addEventListener("scroll", fillView);
   new ResizeObserver(fillView).observe(list);
@@ -152,6 +169,7 @@ export function setupSearch(books, openDetails) {
     count.textContent = matches.length + " of " + entries.length;
     dialog.querySelector(".no-matches").hidden = !!matches.length;
     select(matches[0]);
+    buildRest();
     if (!motion) return;
     for (const { row } of matches.slice(0, shown)) {
       if (row.offsetTop > list.clientHeight) break;
@@ -181,6 +199,7 @@ export function setupSearch(books, openDetails) {
     input.value = "";
     select(undefined);
     matches = [];
+    list.replaceChildren(); // Or the browser lays out every row of last time first
     dialog.showModal();
     filter();
     input.focus();

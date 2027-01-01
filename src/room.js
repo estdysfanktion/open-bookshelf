@@ -5,7 +5,7 @@
  * The picture covers only the visible part of the page and is redrawn when something moves, never while idle.
  * Invisible buttons lie on top of the books, so mouse, touch, keyboard and screen readers work like on any page.
  */
-import { drawSpine, spineParts } from "./spine.js?v=20";
+import { drawSpine, spineParts } from "./spine.js?v=21";
 import {
   LatheGeometry,
   Vector2,
