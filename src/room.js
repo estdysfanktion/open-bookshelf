@@ -1062,14 +1062,38 @@ function lettering(book, width, height, sideways) {
   });
 }
 
+/** Pictures on their way. Covers nobody can see yet wait until there are none, so the spines come first. */
+const loading = new Set();
+const hiddenCovers = new Set(); // Books
+let stalled;
+/** Once nothing is loading, ask for the next few hidden covers. */
+function nextCovers() {
+  clearTimeout(stalled);
+  if (!loading.size)
+    for (const book of hiddenCovers) {
+      book.loadCover(false);
+      if (loading.size === 12) break; // A newly reached shelf waits for no more than these
+    }
+  if (!hiddenCovers.size) return;
+  // Pictures that never arrive must not hold up the covers
+  stalled = setTimeout(() => {
+    loading.clear();
+    nextCovers();
+  }, 10000);
+}
+
 /**
  * Put a picture on a material once it has loaded. A cover is cropped to the shape of the book.
  * A failed picture shows lettering, and is tried again after about 1, 2, 4, 8, 16 and 32 s and when the device is back online.
  */
-function loadPicture(material, src, shape, missing, ready, size) {
+function loadPicture(material, src, shape, missing, ready, size, urgent = false) {
   const image = new Image();
   let tries = 0;
   let timer;
+  const settled = () => {
+    // Only the first try counts, and only after every book on the shelf is added or removed
+    if (loading.delete(material)) queueMicrotask(nextCovers);
+  };
   const retry = () => {
     clearTimeout(timer);
     removeEventListener("online", backOnline);
@@ -1080,6 +1104,7 @@ function loadPicture(material, src, shape, missing, ready, size) {
     retry();
   };
   image.onload = () => {
+    settled();
     if (material.gone) return;
     // A closed shelf shows hundreds of small books. Full pictures would fill a phone's memory.
     const texture = size
@@ -1103,6 +1128,7 @@ function loadPicture(material, src, shape, missing, ready, size) {
     show(texture);
   };
   image.onerror = () => {
+    settled();
     if (material.gone) return;
     if (!material.map) show(missing());
     addEventListener("online", backOnline);
@@ -1122,7 +1148,10 @@ function loadPicture(material, src, shape, missing, ready, size) {
     clearTimeout(timer);
     removeEventListener("online", backOnline);
     image.onload = image.onerror = null;
+    settled();
   };
+  loading.add(material);
+  if (urgent) image.fetchPriority = "high";
   image.src = src;
 }
 
@@ -1152,12 +1181,16 @@ class ShelfBook {
   before;
   after;
   thin = false; // On a closed shelf
+  faceOut = false;
   constructor(book, place) {
     this.book = book;
     Object.assign(this, place); // x, y (bottom), w, h, d, z, lean, faceOut
   }
   build() {
-    if (this.mesh) return;
+    if (this.mesh) {
+      if (this.faceOut) this.loadCover(); // It can have moved here with its spine out
+      return;
+    }
     const { book, w, h, d } = this;
     const plain = new Color(book.spineColor);
     this.spine = litMaterial({ roughness: 0.78, color: plain }, "book");
@@ -1206,8 +1239,13 @@ class ShelfBook {
       this.spine.color.set("#fff");
       spineLoaded();
     }
-    // A neighbouring book can be shorter, tilted, or set farther back.
-    if (!this.thin) this.loadCover();
+    if (this.thin) return;
+    if (this.faceOut || !book.coverImage) this.loadCover();
+    else {
+      // A neighbouring book can be shorter, tilted, or set farther back, so its edge can show.
+      hiddenCovers.add(this);
+      queueMicrotask(nextCovers);
+    }
   }
   wrapJacket() {
     const photo = this.cover.map?.image,
@@ -1264,9 +1302,11 @@ class ShelfBook {
     if (this.cover.emissiveMap)
       this.cover.emissive.setScalar(this.faceOut ? (night ? 0.22 : 0.05) : night ? 0.17 : 0.04);
   }
-  loadCover() {
+  /** An urgent cover can be seen now, so it passes the spines already in line. */
+  loadCover(urgent = true) {
     if (this.coverAsked || !this.mesh) return;
     this.coverAsked = true;
+    hiddenCovers.delete(this);
     const fallback = () => lettering(this.book, this.d, this.h, false);
     const ready = () => {
       this.cover.emissiveMap = this.cover.map;
@@ -1274,7 +1314,7 @@ class ShelfBook {
       this.wrapJacket();
     };
     if (this.book.coverImage)
-      loadPicture(this.cover, this.book.coverImage, this.d / this.h, fallback, ready);
+      loadPicture(this.cover, this.book.coverImage, this.d / this.h, fallback, ready, null, urgent);
     else {
       this.cover.map = fallback();
       this.cover.color.set("#fff");
@@ -1293,6 +1333,7 @@ class ShelfBook {
     }
     this.mesh = null;
     this.coverAsked = false;
+    hiddenCovers.delete(this);
   }
   /** First slides out of the row, then turns to show its cover. */
   pose() {

@@ -300,6 +300,73 @@ test("without WebGL, spines load near the screen and a failed one leaves its pla
   assert.ok(requested.has("399"));
 });
 
+test("hidden covers wait for the spines, unless a book is opened or a spine is stuck", async t => {
+  const { page, book } = await shelfPage(t, { width: 300, height: 600 }, [
+    "--enable-unsafe-swiftshader",
+  ]);
+  const books = Array.from({ length: 6 }, (_, i) => ({
+    ...book,
+    id: String(i),
+    title: `Book ${i}`,
+    spineImage: `${book.spineImage}?${i}`,
+    coverImage: `${book.coverImage}?${i}`,
+  }));
+  const arrival = Promise.withResolvers();
+  await page.route("**/data/books.json", route => route.fulfill({ json: { books } }));
+  await page.route("**/spine-*.jpg?*", async route => {
+    const id = new URL(route.request().url()).search.slice(1);
+    if (id === "0") return; // Never answered
+    await arrival.promise;
+    return id === "1" ? route.abort() : route.fallback();
+  });
+  const covers = [];
+  let spines = 0; // Loaded or failed
+  page.on("console", message => {
+    const [, kind, id] = /^(cover|spine) (\d+)$/.exec(message.text()) ?? [];
+    if (kind === "cover") covers.push(Number(id));
+    if (kind === "spine") spines++;
+  });
+  await page.addInitScript(() => {
+    // The browser holds back requests of its own, so note when the page asks for a cover.
+    const image = HTMLImageElement.prototype;
+    const src = Object.getOwnPropertyDescriptor(image, "src");
+    Object.defineProperty(image, "src", {
+      ...src,
+      set(value) {
+        const [, kind, id] = /(cover|spine)-.*\?(\d+)$/.exec(value) ?? [];
+        const note = () => console.log(`${kind} ${id}`);
+        if (kind === "cover") note();
+        if (kind === "spine")
+          for (const done of ["load", "error"]) this.addEventListener(done, note, { once: true });
+        src.set.call(this, value);
+      },
+    });
+  });
+  const until = async (done, what) => {
+    const end = performance.now() + 5000;
+    while (!done()) {
+      assert.ok(performance.now() < end, what);
+      await new Promise(next => setTimeout(next, 20));
+    }
+  };
+  await page.clock.install();
+  await page.goto("https://shelf.test/index.html");
+  const slot = page.getByRole("button", { name: "Book 2 by", exact: false });
+  await slot.waitFor();
+  await page.clock.runFor(1000);
+  assert.deepEqual(covers, []);
+
+  await slot.hover();
+  await until(() => covers.includes(2), "An opened book must load its cover at once");
+  arrival.resolve();
+  await until(() => spines === 5, "Spines did not settle");
+  await page.clock.runFor(1000);
+  assert.ok(covers.length <= 3, "Only the opened book and its neighbours may pass the last spine");
+
+  await page.clock.runFor(10000);
+  await until(() => covers.length === 6, "A stuck spine must not hold up the covers for ever");
+});
+
 for (const width of [390, 800]) {
   test(`a genre shelf opens in place and closes again at ${width}px`, async t => {
     const { page, book } = await shelfPage(t, { width, height: 600 }, ["--disable-webgl"]);
