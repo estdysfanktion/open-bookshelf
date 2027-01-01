@@ -1,5 +1,5 @@
 import { createImporter } from "./import.js";
-import { pulledOut, pullOut, shelfPlace, showShelves, unfold } from "./room.js?v=28";
+import { pulledOut, pullOut, shelfPlace, showShelves, unfold } from "./room.js?v=29";
 import { setupSearch } from "./search.js?v=5";
 import { clothDesign, readableTextColor } from "./spine.js?v=20";
 
