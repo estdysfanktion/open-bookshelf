@@ -146,6 +146,10 @@ export function pacer(site, gap) {
     hold(response, seconds) {
       const wait = 1000 * (Number(response.headers.get("retry-after")) || seconds) + 1000;
       next = Math.max(next, performance.now() + wait);
+      if (wait > 60_000)
+        console.log(
+          `\n${site} is busy and asks to wait ${Math.ceil(wait / 60_000)} minutes. You can also press Ctrl+C and run the same command again later.`,
+        );
     },
   };
 }
