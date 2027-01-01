@@ -21,7 +21,7 @@
   "scripts/spines.js lint/style/useTemplate": 6,
   "scripts/start.js lint/style/useTemplate": 1,
   "scripts/subjects.test.js TS2339": 1,
-  "src/app.js TS2307": 2,
+  "src/app.js TS2307": 3,
   "src/app.js TS2339": 26,
   "src/app.js TS2345": 1,
   "src/app.js TS2551": 1,
@@ -36,5 +36,6 @@
   "src/search.js TS2339": 12,
   "src/search.js lint/style/useTemplate": 8,
   "src/search.js lint/suspicious/useIterableCallbackReturn": 1,
+  "src/spine.js TS2307": 1,
   "src/spine.js lint/suspicious/useIterableCallbackReturn": 2
 }

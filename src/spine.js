@@ -1,6 +1,6 @@
 // Draws a book spine from its design. Automatic designs come from clothDesign or scripts/design.js and have a style: "cloth" or "cover".
 // Look-alike designs come from art/spines.json: colors, lettering and often a piece of the cover.
-import { searchKey } from "./search.js";
+import { searchKey } from "./search.js?v=5";
 
 /** @param {number[]} color */
 const luminance = color => {
