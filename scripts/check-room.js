@@ -333,6 +333,50 @@ for (const width of [390, 800]) {
   });
 }
 
+test("opening and closing a genre shelf keeps the small books on the other shelves", async t => {
+  // Two rows of closed shelves, which an opened shelf pushes off this short screen
+  const { page, book } = await shelfPage(t, { width: 800, height: 300 }, [
+    "--enable-unsafe-swiftshader",
+  ]);
+  const books = ["classics", "fantasy", "mystery", "history"].flatMap(shelf =>
+    Array.from({ length: 5 }, (_, i) => ({
+      ...book,
+      id: shelf + i,
+      shelf,
+      spineImage: `${book.spineImage}?${shelf}`,
+    })),
+  );
+  await page.route("**/data/books.json", route => route.fulfill({ json: { books } }));
+  await page.addInitScript(() => {
+    // Every newly built book asks for its spine
+    const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+    Object.defineProperty(HTMLImageElement.prototype, "src", {
+      ...src,
+      set(value) {
+        const shelf = new URL(value, location.href).search.slice(1);
+        if (shelf) performance.mark(shelf);
+        src.set.call(this, value);
+      },
+    });
+  });
+  await page.goto("https://shelf.test/index.html#themed");
+  await page.locator(".has-room .closed-shelf").first().waitFor();
+  const built = () =>
+    page.evaluate(() => {
+      const shelves = performance.getEntriesByType("mark").map(mark => mark.name);
+      performance.clearMarks();
+      return shelves;
+    });
+  await page.waitForFunction(() => performance.getEntriesByType("mark").length === 20);
+  await built();
+  const shelf = page.locator('[data-shelf="classics"]');
+  const classics = Array(5).fill("classics");
+  await shelf.press("Enter");
+  assert.deepEqual(await built(), classics); // Opened: only these get bigger
+  await shelf.press("Enter");
+  assert.deepEqual(await built(), classics); // Closed: only these get smaller
+});
+
 test("reduced motion and readable filter text in both lighting modes", async t => {
   const { page } = await shelfPage(t, { width: 900, height: 600 }, ["--disable-webgl"]);
   await page.goto("https://shelf.test/index.html");
