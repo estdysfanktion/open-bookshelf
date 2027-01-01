@@ -119,37 +119,44 @@ export async function runAll(items, limit, job, label) {
 
 /**
  * Keep to a site's limit by starting requests at least `gap` ms apart. Call `turn` right before every request.
- * The last start is kept in the cache, so a new command also waits when it follows another one closely.
  * `hold` takes a "too busy" answer and makes all coming requests wait as long as the site asks, or `seconds`.
+ * The cache keeps when the next request may start, so a new command also waits when it follows another one closely.
  */
 export function pacer(site, gap) {
   const file = `${cache}asked-${site}.txt`;
-  // A damaged file or a clock set back counts as asked just now, so this is never more than one gap
-  const savedWait = () => {
-    if (!existsSync(file)) return 0;
-    const last = readFileSync(file, "utf8");
-    const passed = /^\d{13}$/.test(last) ? Date.now() - Number(last) : 0;
-    return gap - Math.max(0, passed);
-  };
   let next = 0;
   let line = Promise.resolve();
+  const waitUntil = time => {
+    next = Math.max(next, time);
+    const now = Date.now();
+    writeFileSync(file, `${now} ${now + Math.ceil(next - performance.now())}`);
+  };
+  // A damaged file or a clock set back counts as asked just now. An hour is the longest a new command trusts.
+  const savedWait = () => {
+    if (!existsSync(file)) return 0;
+    const [, saved, until] = /^(\d{13}) (\d{13})$/.exec(readFileSync(file, "utf8")) ?? [];
+    const now = Date.now();
+    return Number(saved) <= now ? Math.min(Number(until) - now, 3_600_000) : gap;
+  };
   const turn = async () => {
     next = Math.max(next, performance.now() + savedWait());
     // Look again after every wait, because a busy site can ask for more in the meantime
-    while (performance.now() < next) await sleep(Math.min(next - performance.now(), 2 ** 31 - 1)); // The longest a timer can wait
-    writeFileSync(file, String(Date.now()));
-    next = performance.now() + gap;
+    while (performance.now() < next) {
+      const wait = next - performance.now();
+      if (wait > 60_000)
+        console.log(
+          `\n${site} is busy and asks to wait ${Math.ceil(wait / 60_000)} minutes. You can also press Ctrl+C and run the same command again later.`,
+        );
+      await sleep(Math.min(wait, 2 ** 31 - 1)); // The longest a timer can wait
+    }
+    waitUntil(performance.now() + gap);
   };
   return {
     // One at a time, so requests stay apart even when the computer wakes from sleep
     turn: () => (line = line.catch(() => {}).then(turn)),
     hold(response, seconds) {
-      const wait = 1000 * (Number(response.headers.get("retry-after")) || seconds) + 1000;
-      next = Math.max(next, performance.now() + wait);
-      if (wait > 60_000)
-        console.log(
-          `\n${site} is busy and asks to wait ${Math.ceil(wait / 60_000)} minutes. You can also press Ctrl+C and run the same command again later.`,
-        );
+      const wait = Number(response.headers.get("retry-after")) || seconds;
+      waitUntil(performance.now() + 1000 * wait + 1000);
     },
   };
 }

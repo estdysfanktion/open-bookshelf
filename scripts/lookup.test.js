@@ -32,11 +32,30 @@ test("a new command waits for the last request of the one before, but never long
   assert.equal(await wait(), 0);
   clock.now -= 86_400_000;
   assert.equal(await wait(), 1000);
-  for (const damaged of ["", "17", "not a time", "9".repeat(13)]) {
+  for (const damaged of ["", "17", "not a time", "9".repeat(13), "0 ".repeat(9)]) {
     clock.now += 5000;
     writeFileSync("cache/asked-site.txt", damaged);
     assert.equal(await wait(), 1000);
   }
+});
+
+test("a new command also waits out the rest a busy site asked for, up to an hour", async t => {
+  const clock = emptyCache(t);
+  const busy = retryAfter =>
+    new Response(null, { status: 429, headers: retryAfter ? { "retry-after": retryAfter } : {} });
+  /** How long a new command waits after the one before got this answer and stopped. */
+  const waitAfter = async response => {
+    const stopped = pacer("site", 1000);
+    await stopped.turn();
+    stopped.hold(response, 30);
+    clock.now += 500;
+    const before = clock.now;
+    await pacer("site", 1000).turn();
+    return clock.now - before;
+  };
+  assert.equal(await waitAfter(busy("20")), 20_500);
+  assert.equal(await waitAfter(busy()), 30_500);
+  assert.equal(await waitAfter(busy("86400")), 3_600_000);
 });
 
 test("Open Library searches stay apart when they fail and nobody waits after the last", async t => {
