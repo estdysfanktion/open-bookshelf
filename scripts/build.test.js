@@ -8,6 +8,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { resolve } from "node:path";
@@ -186,4 +187,77 @@ test("saved cover colors follow the pictures and survive a damaged file", async 
     assert.equal(Object.keys(saved()).length, 1);
     assert.deepEqual(readdirSync(`${cwd}/cache`).sort(), ["cover-colors.json", "last.json"]);
   });
+});
+
+test("a second build that starts halfway leaves the first one complete", t => {
+  const cwd = workspace(t);
+  const script = resolve("scripts/build.js");
+  writeFileSync(
+    `${cwd}/books.csv`,
+    "Book Id,Title,Author,Exclusive Shelf\n1,Atlas,Ash,read\n2,Salt,Reed,read",
+  );
+  mkdirSync(`${cwd}/art/covers`, { recursive: true });
+  for (const id of [1, 2])
+    writeFileSync(`${cwd}/art/covers/${id}.jpg`, readFileSync(`examples/demo/cover-${id}.jpg`));
+  // After its first copy, the first build waits for a second one, which stops right before it adds pictures.
+  writeFileSync(
+    `${cwd}/second-build.mjs`,
+    `import fs from "node:fs";
+import { spawnSync } from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+const { copyFileSync, mkdirSync } = fs;
+let started = false;
+fs.mkdirSync = (folder, options) => {
+  if (process.env.SECOND && folder.startsWith("dist/")) process.exit();
+  return mkdirSync(folder, options);
+};
+fs.copyFileSync = (...files) => {
+  copyFileSync(...files);
+  if (started) return;
+  started = true;
+  const second = spawnSync(process.execPath, [...process.execArgv, ...process.argv.slice(1)], {
+    env: { ...process.env, SECOND: "1" },
+  });
+  if (second.status !== 0) throw Error(String(second.stderr));
+  fs.writeFileSync("second-build-ran", "");
+};
+syncBuiltinESMExports();
+`,
+  );
+  const files = () =>
+    readdirSync(`${cwd}/dist`, { recursive: true, withFileTypes: true })
+      .filter(entry => entry.isFile())
+      .map(({ parentPath, name }) => [
+        `${parentPath}/${name}`,
+        readFileSync(`${parentPath}/${name}`, "base64"),
+      ])
+      .sort();
+  execFileSync(process.execPath, [script, "books.csv"], { cwd });
+  const alone = files();
+  execFileSync(process.execPath, ["--import", "./second-build.mjs", script, "books.csv"], { cwd });
+  assert.ok(existsSync(`${cwd}/second-build-ran`));
+  assert.deepEqual(files(), alone);
+});
+
+test("a build clears old pictures, also under another spelling, and never touches the originals", t => {
+  const cwd = workspace(t);
+  const covers = `${cwd}/art/covers`;
+  mkdirSync(covers, { recursive: true });
+  const build = id => {
+    writeFileSync(`${cwd}/books.csv`, `Book Id,Title,Author,Exclusive Shelf\n${id},Atlas,Ash,read`);
+    execFileSync(process.execPath, [resolve("scripts/build.js"), "books.csv"], { cwd });
+    return readdirSync(`${cwd}/dist/art/covers`);
+  };
+  const [old, name] = ["NFD", "NFC"].map(form => "한국".normalize(form));
+  writeFileSync(`${covers}/${old}.jpg`, readFileSync("examples/demo/cover-1.jpg"));
+  assert.deepEqual(build(old), [`${old}.jpg`]);
+  rmSync(`${covers}/${old}.jpg`);
+  writeFileSync(`${covers}/${name}.jpg`, readFileSync("examples/demo/cover-2.jpg"));
+  assert.deepEqual(build(name), [`${name}.jpg`]);
+
+  writeFileSync(`${covers}/unused.jpg`, "");
+  rmSync(`${cwd}/dist/art/covers`, { recursive: true });
+  symlinkSync(covers, `${cwd}/dist/art/covers`);
+  assert.deepEqual(build(name), [`${name}.jpg`]);
+  assert.deepEqual(readdirSync(covers).sort(), ["unused.jpg", `${name}.jpg`]);
 });

@@ -1,8 +1,9 @@
 import {
   copyFileSync,
-  cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -27,8 +28,7 @@ function options() {
     options: { lookup: { type: "boolean" }, title: { type: "string" } },
   });
   if (file === "demo") return {};
-  const last = readJson("cache/last.json");
-  if (!file) return { ...last, ...values };
+  if (!file) return { ...readJson("cache/last.json"), ...values };
   return { file: resolve(file), source, ...values };
 }
 
@@ -50,12 +50,20 @@ if (file && lookup) {
   await lookUpManga(books);
 }
 
-for (const folder of ["art", "covers", "demo", "fonts"])
-  rmSync("dist/" + folder, { recursive: true, force: true });
+const pictureFolders = ["art/covers/", "art/spines/", "covers/", "demo/"];
+// A linked folder would lead to your own pictures, so only the link goes
+for (const folder of ["art", ...pictureFolders]) {
+  const path = resolve("dist", folder); // Without the last slash, which would follow the link
+  if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) rmSync(path);
+}
+const published = new Set();
+
 /** Put a picture in the site. Only pictures that are used go along. */
 function copyPicture(from, to) {
   mkdirSync(dirname("dist/" + to), { recursive: true });
+  rmSync("dist/" + to, { recursive: true, force: true }); // A read-only copy cannot be overwritten
   copyFileSync(from, "dist/" + to);
+  published.add(to);
 }
 if (file) {
   const designs = readJson("art/spines.json") ?? {};
@@ -68,8 +76,9 @@ if (file) {
       copyPicture(picture, picture);
       book[kind + "Image"] = picture;
     }
-    if (book.coverImage?.startsWith("covers/"))
-      copyPicture(book.coverImage.replace("covers/", "cache/"), book.coverImage);
+    // Read colors from the original, because another build may be replacing the copy in dist/
+    const cover = book.coverImage?.replace(/^covers\//, "cache/");
+    if (book.coverImage?.startsWith("covers/")) copyPicture(cover, book.coverImage);
     if (book.spineImage) continue;
     const design = designs[book.artName];
     if (design && !isDesign(design))
@@ -78,15 +87,27 @@ if (file) {
       );
     book.spine = isDesign(design)
       ? legible(design)
-      : await autoDesign(book, book.coverImage && "dist/" + book.coverImage, colors.colorsOf);
+      : await autoDesign(book, cover, colors.colorsOf);
     book.spineColor = book.spine.background[0];
   }
   colors.save();
 } else {
-  cpSync("examples/demo", "dist/demo", {
-    recursive: true,
-    filter: path => !path.endsWith(".json"),
-  });
+  for (const name of readdirSync("examples/demo"))
+    if (!name.endsWith(".json")) copyPicture(`examples/demo/${name}`, `demo/${name}`);
+}
+
+// Clear old pictures last. Emptying the folders first would take them away from another build that is still running.
+for (const folder of pictureFolders) {
+  if (!existsSync("dist/" + folder)) continue;
+  const present = new Set(readdirSync("dist/" + folder).map(name => folder + name));
+  // Some Mac disks store accented names in another spelling than the one that was asked for
+  const respelled = new Set(
+    [...published].filter(name => !present.has(name)).map(name => name.normalize()),
+  );
+  for (const name of present) {
+    if (!published.has(name) && !respelled.has(name.normalize()))
+      rmSync("dist/" + name, { recursive: true, force: true });
+  }
 }
 
 // Fallback covers and spines use the final background, which can change during design.
