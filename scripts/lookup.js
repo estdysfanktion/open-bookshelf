@@ -117,7 +117,41 @@ export async function runAll(items, limit, job, label) {
   return failed;
 }
 
+/**
+ * Keep to a site's limit by starting requests at least `gap` ms apart. Call `turn` right before every request.
+ * The last start is kept in the cache, so a new command also waits when it follows another one closely.
+ * `hold` makes all coming requests wait, for when a site says it is too busy.
+ */
+export function pacer(site, gap) {
+  const file = `${cache}asked-${site}.txt`;
+  // A damaged file or a clock set back counts as asked just now, so this is never more than one gap
+  const savedWait = () => {
+    if (!existsSync(file)) return 0;
+    const last = readFileSync(file, "utf8");
+    const passed = /^\d{13}$/.test(last) ? Date.now() - Number(last) : 0;
+    return gap - Math.max(0, passed);
+  };
+  let next = 0;
+  let line = Promise.resolve();
+  const turn = async () => {
+    const wait = Math.max(next - performance.now(), savedWait());
+    if (wait > 0) await sleep(wait);
+    writeFileSync(file, String(Date.now()));
+    next = performance.now() + gap;
+  };
+  return {
+    // One at a time, so requests stay apart even when the computer wakes from sleep
+    turn: () => (line = line.catch(() => {}).then(turn)),
+    hold(wait) {
+      next = Math.max(next, performance.now() + wait);
+    },
+  };
+}
+
+const openLibrary = pacer("open-library", 1100); // Open Library allows about one search per second
+
 async function search(q) {
+  await openLibrary.turn();
   const params = new URLSearchParams({
     q,
     limit: "200",
@@ -198,22 +232,17 @@ export async function lookUp(books) {
   const known = existsSync(cache + "books.json")
     ? JSON.parse(readFileSync(cache + "books.json", "utf8"))
     : {};
-  // Three at once with a pause each keeps this to about one request per second, Open Library's limit
   const searchAll = (groups, query, match) =>
     runAll(
       groups,
       3,
       async group => {
-        try {
-          const docs = await search(query(group));
-          for (const book of group) {
-            const hit = match(book, docs);
-            if (hit) known[keyOf(book)] = hit;
-          }
-          writeFileSync(cache + "books.json", JSON.stringify(known));
-        } finally {
-          await sleep(3000);
+        const docs = await search(query(group));
+        for (const book of group) {
+          const hit = match(book, docs);
+          if (hit) known[keyOf(book)] = hit;
         }
+        writeFileSync(cache + "books.json", JSON.stringify(known));
       },
       "Searches of up to 50 books",
     );
