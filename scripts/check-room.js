@@ -383,16 +383,23 @@ test("a lost script reloads the page with growing waits, and never once the shel
   await reload(1000);
   assert.equal(visits, 3);
 
+  // A very long wait would overflow the browser's timer and reload without end.
+  await page.evaluate(() => history.replaceState({ reloads: 40 }, ""));
+  await page.reload();
+  await failed();
+  await page.clock.runFor(60000);
+  assert.equal(visits, 4);
+
   missing = false;
   await page.evaluate(() => dispatchEvent(new Event("online")));
   await page.locator(".closed-shelf").first().waitFor();
   assert.equal(new URL(page.url()).hash, "#themed");
   assert.equal(await page.evaluate(() => history.state), null);
-  assert.equal(visits, 4);
+  assert.equal(visits, 5);
 
   await page.evaluate(() => dispatchEvent(new Event("online")));
   await page.clock.runFor(60000);
-  assert.equal(visits, 4, "A running shelf must not reload");
+  assert.equal(visits, 5, "A running shelf must not reload");
 });
 
 test("local browser import parses Goodreads and Notion CSVs, updates search, and restores the shelf", async t => {
