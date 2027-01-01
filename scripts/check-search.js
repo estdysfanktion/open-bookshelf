@@ -7,7 +7,7 @@ const total = 2000;
 const code = readFileSync("src/search.js", "utf8").replaceAll("export ", "");
 
 /** Search on its own page with made-up books. Every tenth title wraps. */
-async function searchPage(t, width = 1100) {
+async function searchPage(t, width = 1100, script = "") {
   // Headless Chromium hides scrollbars, which one test drags.
   const browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
   t.after(() => browser.close());
@@ -19,7 +19,7 @@ async function searchPage(t, width = 1100) {
   await page.addStyleTag({ path: "src/styles.css" });
   // Hand the books over backwards, so the order on screen comes from search.
   await page.addScriptTag({
-    content: `${code}
+    content: `${script}${code}
       const opened = [];
       const books = Array.from({ length: ${total} }, (_, i) => ({
         title: "Book " + (i + 1) + (i % 10 ? "" : " with a long title that needs more room".repeat(4)),
@@ -105,6 +105,47 @@ test("dragging the scrollbar down reaches the last result", async t => {
   }
   await page.mouse.up();
   assert.equal((await view(page)).last, total);
+});
+
+test("the remaining results are built while idle, without moving the ones in view", async t => {
+  const page = await searchPage(t);
+  const rows = page.locator('[role="option"]');
+  await page.locator("#matches").evaluate(list => {
+    list.scrollTop = 500;
+  });
+  const before = await view(page);
+  await page.waitForFunction(
+    total => document.querySelectorAll('[role="option"]').length === total,
+    total,
+  );
+  assert.deepEqual(await view(page), before);
+  // A new search starts small again, and closing stops the work.
+  const shown = await page.evaluate(() => {
+    const input = /** @type {HTMLInputElement} */ (document.querySelector(".library-search input"));
+    input.value = "book";
+    input.dispatchEvent(new Event("input"));
+    return document.querySelectorAll('[role="option"]').length;
+  });
+  assert.ok(shown < 200, `${shown} rows at once`);
+  await page.keyboard.press("Escape");
+  const closed = await rows.count();
+  await page.waitForTimeout(300);
+  assert.equal(await rows.count(), closed);
+});
+
+test("a jump to the end lands on the last result while the rest is being built", async t => {
+  // Hold each batch back, so one can come between the jump and its scroll event.
+  const page = await searchPage(
+    t,
+    1100,
+    "window.requestIdleCallback = run => (window.batch = run);",
+  );
+  await page.locator("#matches").evaluate(list => {
+    list.scrollTop = list.scrollHeight;
+    /** @type {any} */ (window).batch();
+  });
+  const { last, gap } = await view(page);
+  assert.deepEqual({ last, gap }, { last: total, gap: 0 });
 });
 
 test("arrow keys walk the whole list and Enter opens the active book", async t => {
