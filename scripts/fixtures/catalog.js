@@ -4,7 +4,13 @@ import { syncBuiltinESMExports } from "node:module";
 import { readFileSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
 
-timers.setTimeout = async () => {};
+// Waits end at once, but the clock moves on as if they took their time
+const clock = performance.now.bind(performance);
+let waited = 0;
+performance.now = () => clock() + waited;
+timers.setTimeout = async ms => {
+  waited += ms;
+};
 syncBuiltinESMExports();
 let attempts = 0,
   missing = 0;

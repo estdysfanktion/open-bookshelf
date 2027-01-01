@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
-import timers from "node:timers/promises";
+import { fakeClock } from "./fixtures/clock.js";
 import { workspace } from "./fixtures/workspace.js";
 import { lookUpManga } from "./manga.js";
 
@@ -12,12 +11,7 @@ test("a failed volume lookup uses the series cover and retries without repeating
   process.chdir(workspace(t));
 
   // Skip the catalog rate limits while using local responses.
-  const sleep = t.mock.method(timers, "setTimeout", async () => {});
-  syncBuiltinESMExports();
-  t.after(() => {
-    sleep.mock.restore();
-    syncBuiltinESMExports();
-  });
+  fakeClock(t);
 
   const searches = [],
     downloads = [];

@@ -120,7 +120,7 @@ export async function runAll(items, limit, job, label) {
 /**
  * Keep to a site's limit by starting requests at least `gap` ms apart. Call `turn` right before every request.
  * The last start is kept in the cache, so a new command also waits when it follows another one closely.
- * `hold` makes all coming requests wait, for when a site says it is too busy.
+ * `hold` takes a "too busy" answer and makes all coming requests wait as long as the site asks, or `seconds`.
  */
 export function pacer(site, gap) {
   const file = `${cache}asked-${site}.txt`;
@@ -134,15 +134,17 @@ export function pacer(site, gap) {
   let next = 0;
   let line = Promise.resolve();
   const turn = async () => {
-    const wait = Math.max(next - performance.now(), savedWait());
-    if (wait > 0) await sleep(wait);
+    next = Math.max(next, performance.now() + savedWait());
+    // Look again after every wait, because a busy site can ask for more in the meantime
+    while (performance.now() < next) await sleep(Math.min(next - performance.now(), 2 ** 31 - 1)); // The longest a timer can wait
     writeFileSync(file, String(Date.now()));
     next = performance.now() + gap;
   };
   return {
     // One at a time, so requests stay apart even when the computer wakes from sleep
     turn: () => (line = line.catch(() => {}).then(turn)),
-    hold(wait) {
+    hold(response, seconds) {
+      const wait = 1000 * (Number(response.headers.get("retry-after")) || seconds) + 1000;
       next = Math.max(next, performance.now() + wait);
     },
   };
@@ -162,6 +164,7 @@ async function search(q) {
     headers,
     signal: AbortSignal.timeout(60_000),
   });
+  if (response.status === 429) openLibrary.hold(response, 2);
   if (!response.ok) throw Error("Open Library answered " + response.status);
   return (await response.json()).docs;
 }

@@ -1,37 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
-import timers from "node:timers/promises";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fakeClock } from "./fixtures/clock.js";
 import { workspace } from "./fixtures/workspace.js";
 import { fetchCover, lookUp, pacer } from "./lookup.js";
 import { lookUpManga } from "./manga.js";
 
 /** An empty cache and a clock that only moves when the code waits. */
-function fakeClock(t) {
+function emptyCache(t) {
   const cwd = process.cwd();
-  const clock = { now: 1_800_000_000_000 };
   t.after(() => process.chdir(cwd)); // First, so the folder can be removed after it
   process.chdir(workspace(t));
   mkdirSync("cache");
-  const sleep = t.mock.method(timers, "setTimeout", async ms => {
-    const end = clock.now + ms;
-    await null;
-    clock.now = Math.max(clock.now, end);
-  });
-  syncBuiltinESMExports();
-  t.mock.method(Date, "now", () => clock.now);
-  t.mock.method(performance, "now", () => clock.now);
-  t.after(() => {
-    sleep.mock.restore();
-    syncBuiltinESMExports();
-  });
-  return clock;
+  return fakeClock(t);
 }
 const gaps = starts => starts.slice(1).map((start, i) => start - starts[i]);
 
 test("a new command waits for the last request of the one before, but never long", async t => {
-  const clock = fakeClock(t);
+  const clock = emptyCache(t);
   /** How long the first request of a new command waits. */
   const wait = async () => {
     const before = clock.now;
@@ -53,7 +40,7 @@ test("a new command waits for the last request of the one before, but never long
 });
 
 test("Open Library searches stay apart when they fail and nobody waits after the last", async t => {
-  const clock = fakeClock(t);
+  const clock = emptyCache(t);
   const starts = [];
   t.mock.method(globalThis, "fetch", async () => {
     starts.push(clock.now);
@@ -69,37 +56,86 @@ test("Open Library searches stay apart when they fail and nobody waits after the
       isbn: String(9780000000000 + i),
     })),
   );
-  assert.deepEqual(gaps(starts), [1100, 1100, 1100, 1100]);
+  assert.deepEqual(gaps(starts), [1100, 3000, 1100, 1100]);
   assert.equal(clock.now, starts.at(-1));
 });
 
-test("a busy manga site holds every request back, retries included", async t => {
-  const clock = fakeClock(t);
-  const names = ["月", "火", "水", "木"];
+test("Open Library gets the rest it asks for", async t => {
+  const clock = emptyCache(t);
+  const starts = [];
+  t.mock.method(globalThis, "fetch", async () => {
+    starts.push(clock.now);
+    await sleep(150);
+    return new Response(null, { status: 429, headers: { "retry-after": "5" } });
+  });
+  await lookUp(Array.from({ length: 120 }, (_, i) => ({ title: "Tale", isbn: String(i) })));
+  assert.deepEqual(gaps(starts), [6150, 6150]);
+});
+
+/** Ask about the volumes of five manga while MangaDex is busy for a while. Returns when requests started. */
+async function busyMangaDex(t, { busy, reply, retryAfter = undefined }) {
+  const clock = emptyCache(t);
+  const begin = clock.now;
+  const names = ["月", "火", "水", "木", "空"];
   writeFileSync(
     "cache/manga.json",
     JSON.stringify(Object.fromEntries(names.map((name, i) => [name, { id: i + 1, romaji: name }]))),
   );
-  const starts = { "graphql.anilist.co": [], "api.mangadex.org": [] };
+  const starts = [];
+  /** No request may start between a busy answer and the end of the wait it asks for. */
+  const holds = [];
   t.mock.method(globalThis, "fetch", async input => {
-    const { hostname } = new URL(input);
-    starts[hostname].push(clock.now);
-    const count = starts[hostname].length;
-    if (hostname === "graphql.anilist.co") {
-      if (count === 1) return new Response(null, { status: 429 });
-      return Response.json({ data: { r0: { media: [] } } });
+    const now = clock.now - begin;
+    starts.push(now);
+    await sleep(reply);
+    if (now < busy) {
+      holds.push([clock.now - begin, clock.now - begin + (retryAfter ?? 30) * 1000]);
+      const headers = retryAfter === undefined ? undefined : { "retry-after": String(retryAfter) };
+      return new Response(null, { status: 429, headers });
     }
-    if (count === 1) return new Response(null, { status: 429, headers: { "retry-after": "5" } });
-    return Response.json({ data: [] });
+    const { pathname, searchParams } = new URL(input);
+    if (pathname === "/cover") return Response.json({ data: [] });
+    const id = names.indexOf(searchParams.get("title")) + 1;
+    return Response.json({ data: [{ id: `m${id}`, attributes: { links: { al: String(id) } } }] });
   });
-  await lookUpManga([...names, "空"].map(title => ({ title: `${title} 1`, author: "Aki" })));
-  // Without an answer on how long to wait, it is half a minute
-  assert.deepEqual(gaps(starts["graphql.anilist.co"]), [31_000]);
-  // One more request can already be on its way when the site says it is busy
-  const volumes = starts["api.mangadex.org"];
-  assert.equal(volumes.length, 5);
-  assert.ok(gaps(volumes).every(gap => gap >= 250));
-  assert.ok(volumes[2] - volumes[0] >= 6000);
+  await lookUpManga(names.map(title => ({ title: `${title} 1`, author: "Aki" })));
+  assert.ok(gaps(starts).every(gap => gap >= 250));
+  for (const [from, until] of holds)
+    assert.ok(
+      !starts.some(start => start > from && start < until),
+      `${starts} in ${from}-${until}`,
+    );
+  const known = JSON.parse(readFileSync("cache/manga.json", "utf8"));
+  return { starts, found: names.filter(name => known[name].volumes).length };
+}
+
+// Five manga take ten requests. Every request refused while the site is busy comes on top.
+test("requests already waiting their turn also rest when MangaDex is busy", async t => {
+  const { starts, found } = await busyMangaDex(t, { busy: 5000, reply: 150, retryAfter: 5 });
+  assert.equal(found, 5);
+  assert.deepEqual(starts.slice(0, 3), [0, 6150, 6400]);
+  assert.equal(starts.length, 11);
+});
+
+test("a second busy answer during the rest does not shorten it or use up attempts", async t => {
+  const { starts, found } = await busyMangaDex(t, { busy: 5000, reply: 800, retryAfter: 5 });
+  assert.equal(found, 5);
+  // Three were on their way before the first answer. The last of those answers sets the wait.
+  assert.deepEqual(starts.slice(0, 4), [0, 250, 500, 7300]);
+  assert.equal(starts.length, 13);
+});
+
+test("MangaDex rests half a minute when it does not say how long", async t => {
+  const { starts, found } = await busyMangaDex(t, { busy: 5000, reply: 150 });
+  assert.equal(found, 5);
+  assert.equal(starts[1], 31_150);
+  assert.equal(starts.length, 11);
+});
+
+test("MangaDex also rests after the last attempt", async t => {
+  const { starts, found } = await busyMangaDex(t, { busy: Infinity, reply: 150, retryAfter: 2 });
+  assert.equal(found, 0);
+  assert.equal(starts.length, 20);
 });
 
 test("cover downloads check both the original host and redirects", async t => {

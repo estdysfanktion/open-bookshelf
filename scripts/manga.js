@@ -45,10 +45,10 @@ const mangaDex = pacer("mangadex", 250); // MangaDex allows 5 requests per secon
 async function getJson(pace, url, options, tries = 4) {
   await pace.turn();
   const response = await fetch(url, { headers, signal: AbortSignal.timeout(30_000), ...options });
-  if (response.status === 429 && tries > 1) {
+  if (response.status === 429) {
     // Too fast. Wait as long as the site asks, then try again.
-    pace.hold(1000 * (Number(response.headers.get("retry-after")) || 30) + 1000);
-    return getJson(pace, url, options, tries - 1);
+    pace.hold(response, 30);
+    if (tries > 1) return getJson(pace, url, options, tries - 1);
   }
   if (!response.ok) throw Error(url + " answered " + response.status);
   return response.json();
