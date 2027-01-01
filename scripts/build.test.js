@@ -1,7 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { resolve } from "node:path";
 import { workspace } from "./fixtures/workspace.js";
 
@@ -131,4 +139,51 @@ test("fallback titles stay readable when a custom design changes the background"
   const [book] = JSON.parse(readFileSync(cwd + "/dist/data/books.json")).books;
   assert.equal(book.spineColor, "#ffffff");
   assert.equal(book.textColor, "#000000");
+});
+
+test("saved cover colors follow the pictures and survive a damaged file", async t => {
+  const cwd = workspace(t);
+  writeFileSync(
+    `${cwd}/books.csv`,
+    "Book Id,Title,Author,Exclusive Shelf\n1,Atlas,Ash,read\n2,Salt,Reed,read",
+  );
+  mkdirSync(`${cwd}/art/covers`, { recursive: true });
+  const cover = (id, demo) =>
+    writeFileSync(`${cwd}/art/covers/${id}.jpg`, readFileSync(`examples/demo/cover-${demo}.jpg`));
+  const file = `${cwd}/cache/cover-colors.json`;
+  const build = () => {
+    execFileSync(process.execPath, [resolve("scripts/build.js"), "books.csv"], { cwd });
+    return readFileSync(`${cwd}/dist/data/books.json`, "utf8");
+  };
+  const saved = () => JSON.parse(readFileSync(file, "utf8").split("\n")[1]);
+  cover(1, 1);
+  cover(2, 2);
+  const first = build();
+  const good = readFileSync(file, "utf8");
+
+  await t.test("an unchanged build reuses the file as it is", () => {
+    const { ino } = statSync(file);
+    assert.equal(build(), first);
+    assert.equal(statSync(file).ino, ino);
+  });
+  await t.test("damaged and wrong files are rebuilt", () => {
+    for (const bad of ["", "{}", "null", good.slice(0, -9), good.replace(/\d\.\d/, "9.9")]) {
+      writeFileSync(file, bad);
+      assert.equal(build(), first);
+      assert.equal(readFileSync(file, "utf8"), good);
+    }
+  });
+  await t.test("a new picture under the same name gets its own colors", () => {
+    cover(1, 3);
+    const changed = build();
+    assert.notEqual(changed, first);
+    rmSync(file);
+    assert.equal(build(), changed);
+  });
+  await t.test("colors of removed covers are dropped", () => {
+    rmSync(`${cwd}/art/covers/2.jpg`);
+    build();
+    assert.equal(Object.keys(saved()).length, 1);
+    assert.deepEqual(readdirSync(`${cwd}/cache`).sort(), ["cover-colors.json", "last.json"]);
+  });
 });

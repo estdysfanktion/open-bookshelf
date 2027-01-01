@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { autoDesign, isDesign, legible, readableTextColor } from "./design.js";
+import { autoDesign, coverColors, isDesign, legible, readableTextColor } from "./design.js";
 import { copyFonts } from "./fonts.js";
 import { importBooks } from "./import.js";
 import { lookUp } from "./lookup.js";
@@ -59,6 +59,7 @@ function copyPicture(from, to) {
 }
 if (file) {
   const designs = readJson("art/spines.json") ?? {};
+  const colors = coverColors("cache/cover-colors.json");
   for (const book of books) {
     // Your own pictures win. art/ sits outside dist, so they survive every build.
     for (const kind of ["cover", "spine"]) {
@@ -77,9 +78,10 @@ if (file) {
       );
     book.spine = isDesign(design)
       ? legible(design)
-      : await autoDesign(book, book.coverImage && "dist/" + book.coverImage);
+      : await autoDesign(book, book.coverImage && "dist/" + book.coverImage, colors.colorsOf);
     book.spineColor = book.spine.background[0];
   }
+  colors.save();
 } else {
   cpSync("examples/demo", "dist/demo", {
     recursive: true,
