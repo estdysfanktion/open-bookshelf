@@ -102,6 +102,25 @@
     </form>
   </dialog>
 
-  <script src="app.js?v=29" type="module"></script>
+  <script>
+    // app.js has not started if it, or a file it imports, did not arrive. Nothing can be lost then,
+    // so load the page again once the site answers. The wait doubles each time, in case a file stays missing.
+    const reloads = history.state?.reloads ?? 0;
+    if (reloads) history.replaceState(null, ""); // Visits after this one start with a short wait again
+    let retryTimer;
+    function retryLater() {
+      document.getElementById("book-count").textContent = "Could not load the books.";
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(reloadPage, 5000 * 2 ** reloads);
+      addEventListener("online", reloadPage);
+    }
+    async function reloadPage() {
+      const response = await fetch(location.href, { cache: "no-store" }).catch(() => null);
+      if (!response?.ok) return retryLater();
+      history.replaceState({ reloads: reloads + 1 }, "");
+      location.reload();
+    }
+  </script>
+  <script src="app.js?v=29" type="module" onerror="retryLater()"></script>
 </body>
 </html>

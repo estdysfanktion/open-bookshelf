@@ -358,6 +358,43 @@ test("reduced motion and readable filter text in both lighting modes", async t =
   }
 });
 
+test("a lost script reloads the page with growing waits, and never once the shelf has started", async t => {
+  const { page } = await shelfPage(t, { width: 390, height: 844 }, ["--disable-webgl"]);
+  let missing = true;
+  let visits = 0;
+  await page.route("**/three.core.js*", route => (missing ? route.abort() : route.fallback()));
+  await page.route("**/index.html", route => {
+    if (route.request().isNavigationRequest()) visits++;
+    return route.fallback();
+  });
+  const failed = () => page.getByText("Could not load the books.").waitFor();
+  const reload = async wait => {
+    const loaded = page.waitForEvent("load");
+    await page.clock.runFor(wait);
+    await loaded;
+    await failed();
+  };
+  await page.clock.install();
+  await page.goto("https://shelf.test/index.html#themed");
+  await failed();
+  await reload(5000);
+  await page.clock.runFor(9000);
+  assert.equal(visits, 2, "The second wait must be longer");
+  await reload(1000);
+  assert.equal(visits, 3);
+
+  missing = false;
+  await page.evaluate(() => dispatchEvent(new Event("online")));
+  await page.locator(".closed-shelf").first().waitFor();
+  assert.equal(new URL(page.url()).hash, "#themed");
+  assert.equal(await page.evaluate(() => history.state), null);
+  assert.equal(visits, 4);
+
+  await page.evaluate(() => dispatchEvent(new Event("online")));
+  await page.clock.runFor(60000);
+  assert.equal(visits, 4, "A running shelf must not reload");
+});
+
 test("local browser import parses Goodreads and Notion CSVs, updates search, and restores the shelf", async t => {
   const { page, book } = await shelfPage(t, { width: 1000, height: 800 }, ["--disable-webgl"]);
   await page.goto("https://shelf.test/index.html");
