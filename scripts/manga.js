@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { setTimeout as sleep } from "node:timers/promises";
 import { unbracketVolumes } from "./import.js";
-import { cache, chunks, headers, plain, runAll, saveCovers } from "./lookup.js";
+import { cache, chunks, headers, pacer, plain, runAll, saveCovers } from "./lookup.js";
 
 const asian = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}\p{Script=Hangul}]/u;
 
@@ -40,12 +39,16 @@ export function parseTitle(title) {
 const query = `media(type: MANGA, isAdult: false, search: `;
 const fields = `{ id title { english romaji native } synonyms genres popularity coverImage { extraLarge } staff(perPage: 6) { nodes { name { full native } } } }`;
 
-async function getJson(url, options, tries = 4) {
+const aniList = pacer("anilist", 2100); // AniList allows 30 requests per minute
+const mangaDex = pacer("mangadex", 250); // MangaDex allows 5 requests per second
+
+async function getJson(pace, url, options, tries = 4) {
+  await pace.turn();
   const response = await fetch(url, { headers, signal: AbortSignal.timeout(30_000), ...options });
-  if (response.status === 429 && tries > 1) {
+  if (response.status === 429) {
     // Too fast. Wait as long as the site asks, then try again.
-    await sleep(1000 * (Number(response.headers.get("retry-after")) || 30) + 1000);
-    return getJson(url, options, tries - 1);
+    pace.hold(response, 30);
+    if (tries > 1) return getJson(pace, url, options, tries - 1);
   }
   if (!response.ok) throw Error(url + " answered " + response.status);
   return response.json();
@@ -61,7 +64,7 @@ async function askAniList(names) {
         .join(" ") +
       "}",
   });
-  const { data } = await getJson("https://graphql.anilist.co", {
+  const { data } = await getJson(aniList, "https://graphql.anilist.co", {
     method: "POST",
     headers: { ...headers, "Content-Type": "application/json" },
     body,
@@ -109,16 +112,16 @@ export function bestMatch(names, author, candidates) {
 async function volumeCovers({ id, romaji, native, english }) {
   for (const title of [romaji, english, native].filter(Boolean)) {
     const { data } = await getJson(
+      mangaDex,
       "https://api.mangadex.org/manga?" + new URLSearchParams({ title, limit: "20" }),
     );
-    await sleep(700);
     const manga = data.find(entry => entry.attributes.links?.al === String(id));
     if (!manga) continue;
     const covers = await getJson(
+      mangaDex,
       "https://api.mangadex.org/cover?" +
         new URLSearchParams({ "manga[]": manga.id, limit: "100" }),
     );
-    await sleep(700);
     return covers.data
       .filter(({ attributes }) => String(attributes.volume ?? "").trim())
       .map(({ attributes: { volume, locale, fileName } }) => ({
@@ -176,7 +179,6 @@ export async function lookUpManga(books) {
             };
         });
         save();
-        await sleep(2100); // AniList allows 30 requests per minute
       },
       "Manga names",
     );

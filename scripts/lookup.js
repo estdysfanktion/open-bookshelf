@@ -117,7 +117,54 @@ export async function runAll(items, limit, job, label) {
   return failed;
 }
 
+/**
+ * Keep to a site's limit by starting requests at least `gap` ms apart. Call `turn` right before every request.
+ * `hold` takes a "too busy" answer and makes all coming requests wait as long as the site asks, or `seconds`.
+ * The cache keeps when the next request may start, so a new command also waits when it follows another one closely.
+ */
+export function pacer(site, gap) {
+  const file = `${cache}asked-${site}.txt`;
+  let next = 0;
+  let line = Promise.resolve();
+  const waitUntil = time => {
+    next = Math.max(next, time);
+    const now = Date.now();
+    writeFileSync(file, `${now} ${now + Math.ceil(next - performance.now())}`);
+  };
+  // A damaged file or a clock set back counts as asked just now. An hour is the longest a new command trusts.
+  const savedWait = () => {
+    if (!existsSync(file)) return 0;
+    const [, saved, until] = /^(\d{13}) (\d{13})$/.exec(readFileSync(file, "utf8")) ?? [];
+    const now = Date.now();
+    return Number(saved) <= now ? Math.min(Number(until) - now, 3_600_000) : gap;
+  };
+  const turn = async () => {
+    next = Math.max(next, performance.now() + savedWait());
+    // Look again after every wait, because a busy site can ask for more in the meantime
+    while (performance.now() < next) {
+      const wait = next - performance.now();
+      if (wait > 60_000)
+        console.log(
+          `\n${site} is busy and asks to wait ${Math.ceil(wait / 60_000)} minutes. You can also press Ctrl+C and run the same command again later.`,
+        );
+      await sleep(Math.min(wait, 2 ** 31 - 1)); // The longest a timer can wait
+    }
+    waitUntil(performance.now() + gap);
+  };
+  return {
+    // One at a time, so requests stay apart even when the computer wakes from sleep
+    turn: () => (line = line.catch(() => {}).then(turn)),
+    hold(response, seconds) {
+      const wait = Number(response.headers.get("retry-after")) || seconds;
+      waitUntil(performance.now() + 1000 * wait + 1000);
+    },
+  };
+}
+
+const openLibrary = pacer("open-library", 1100); // Open Library allows about one search per second
+
 async function search(q) {
+  await openLibrary.turn();
   const params = new URLSearchParams({
     q,
     limit: "200",
@@ -128,6 +175,7 @@ async function search(q) {
     headers,
     signal: AbortSignal.timeout(60_000),
   });
+  if (response.status === 429) openLibrary.hold(response, 2);
   if (!response.ok) throw Error("Open Library answered " + response.status);
   return (await response.json()).docs;
 }
@@ -198,22 +246,17 @@ export async function lookUp(books) {
   const known = existsSync(cache + "books.json")
     ? JSON.parse(readFileSync(cache + "books.json", "utf8"))
     : {};
-  // Three at once with a pause each keeps this to about one request per second, Open Library's limit
   const searchAll = (groups, query, match) =>
     runAll(
       groups,
       3,
       async group => {
-        try {
-          const docs = await search(query(group));
-          for (const book of group) {
-            const hit = match(book, docs);
-            if (hit) known[keyOf(book)] = hit;
-          }
-          writeFileSync(cache + "books.json", JSON.stringify(known));
-        } finally {
-          await sleep(3000);
+        const docs = await search(query(group));
+        for (const book of group) {
+          const hit = match(book, docs);
+          if (hit) known[keyOf(book)] = hit;
         }
+        writeFileSync(cache + "books.json", JSON.stringify(known));
       },
       "Searches of up to 50 books",
     );
