@@ -65,9 +65,8 @@ function lightRoom() {
   ambient.intensity = night ? 1.38 : 1.76;
   // Only the colours change. Books keep their pictures, so nothing blinks or loads again.
   for (const cubby of shelves.cubbies) {
-    if (!cubby.shown) continue;
-    for (const item of cubby.items) item.glow();
-    showLabel(cubby);
+    for (const item of cubby.items) item.glow(); // Also books kept off screen
+    if (cubby.shown) showLabel(cubby);
   }
   if (current) furnish();
 }
@@ -1413,6 +1412,9 @@ function layOut(sections, top, built) {
   return { cubbies, height: place.y + 46 };
 }
 
+/** The small copy of each book. Showing the same copy again lets showShelves keep its shape and picture. */
+const smallBooks = new WeakMap();
+
 function layOutRows(sections, { cubbies, place: at, width, columns, thin, opened, built }) {
   const top = at.y;
   const from = cubbies.length;
@@ -1440,12 +1442,16 @@ function layOutRows(sections, { cubbies, place: at, width, columns, thin, opened
     let queue =
       scale === 1
         ? [...section.books]
-        : section.books.map(book => ({
-            ...book,
-            spineWidthPx: Math.max(5, Math.floor(book.spineWidthPx * scale)),
-            spineHeightPx: Math.round(book.spineHeightPx * scale),
-            depth: Math.floor(depthOf(book) * scale),
-          }));
+        : section.books.map(book => {
+            const scaled = (thin && smallBooks.get(book)) || {
+              ...book,
+              spineWidthPx: Math.max(5, Math.floor(book.spineWidthPx * scale)),
+              spineHeightPx: Math.round(book.spineHeightPx * scale),
+              depth: Math.floor(depthOf(book) * scale),
+            };
+            if (thin) smallBooks.set(book, scaled);
+            return scaled;
+          });
     let count = 0;
     do {
       const cubby = open(section, count === 0);
@@ -1523,7 +1529,7 @@ function layOutRows(sections, { cubbies, place: at, width, columns, thin, opened
           thin,
           ...more,
         });
-        // Layout uses the same book objects unless the dimensions have been scaled.
+        // Layout uses the same book objects, except in a scaled example shelf.
         const item = built.get(book) ?? slot;
         if (item.mesh) {
           built.delete(book);
@@ -1909,8 +1915,10 @@ function draw(now) {
 
   for (const cubby of shelves.cubbies) {
     const away = Math.max(cubby.y - (top + height), top - (cubby.y + cubby.h));
-    if (away < (cubby.section.thin ? 60 : 350)) reveal(cubby);
-    else if (cubby.reused || away > 2200) hide(cubby);
+    const { thin } = cubby.section;
+    if (away < (thin ? 60 : 350)) reveal(cubby);
+    // Small books take little memory. Keep them while an opened shelf pushes them off the screen.
+    else if ((cubby.reused && !thin) || away > 2200) hide(cubby);
   }
   for (const [light, direction] of [
     [sun, SUN],
