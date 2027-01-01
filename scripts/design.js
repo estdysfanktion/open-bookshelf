@@ -1,3 +1,5 @@
+import { hash } from "node:crypto";
+import { readFileSync, renameSync, unlink, writeFileSync } from "node:fs";
 import sharp from "sharp";
 import {
   clothDesign,
@@ -13,28 +15,70 @@ import { fonts } from "./fonts.js";
 
 export { contrast, readableTextColor, rgb };
 
-/** Colors of a tiny copy of the cover. */
-async function pixels(cover, width, height) {
+/** The main colors of a tiny copy of the cover, most common first. */
+async function palette(cover) {
   const data = await sharp(cover)
     .flatten({ background: "#fff" })
     .toColourspace("srgb")
-    .resize(width, height, { fit: "fill" })
+    .resize(40, 60, { fit: "fill" })
     .raw()
     .toBuffer();
-  return Array.from({ length: width * height }, (_, i) => [...data.subarray(i * 3, i * 3 + 3)]);
+  const groups = new Map();
+  for (let i = 0; i < data.length; i += 3) {
+    const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+    const key = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+    const group = groups.get(key) ?? { count: 0, sums: [0, 0, 0] };
+    groups.set(key, group);
+    group.count++;
+    group.sums[0] += r;
+    group.sums[1] += g;
+    group.sums[2] += b;
+  }
+  return [...groups.values()]
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 12)
+    .map(({ count, sums }) => sums.map(sum => sum / count));
 }
 
-/** The main colors of a cover, most common first. */
-async function palette(cover) {
-  const groups = Map.groupBy(await pixels(cover, 40, 60), color =>
-    color.map(value => value >> 5).join(),
-  );
-  return [...groups.values()]
-    .sort((a, b) => b.length - a.length)
-    .slice(0, 12)
-    .map(group =>
-      [0, 1, 2].map(i => group.reduce((sum, color) => sum + color[i], 0) / group.length),
-    );
+/** Raise the number whenever palette() can give other colors. Another version of sharp counts as a change too. */
+const method = `1 ${JSON.stringify(sharp.versions)}`;
+
+/**
+ * Keeps the main colors of covers in a file, so that the next build only decodes new pictures.
+ * Pass colorsOf to autoDesign, and call save at the end to keep the covers of this build.
+ */
+export function coverColors(file) {
+  // The first line is a checksum of the method and the rest. Files that are damaged or from another method are ignored.
+  const sign = body => `${hash("sha256", method + body)}\n${body}`;
+  let saved;
+  try {
+    saved = readFileSync(file, "utf8");
+  } catch {} // The first build has no file
+  const body = saved?.slice(saved.indexOf("\n") + 1);
+  const known = saved && saved === sign(body) ? JSON.parse(body) : {};
+  const used = {};
+
+  return {
+    async colorsOf(cover) {
+      const picture = readFileSync(cover);
+      const key = hash("sha256", picture);
+      used[key] ??= known[key] ?? (await palette(picture));
+      return used[key];
+    },
+    save() {
+      const next = sign(JSON.stringify(used));
+      if (next === saved) return;
+      // Renaming a finished file means that a stopped build, or two at once, cannot leave half a file.
+      const unfinished = `${file}.${process.pid}.tmp`;
+      try {
+        writeFileSync(unfinished, next);
+        renameSync(unfinished, file);
+      } catch {
+        // Only speed is lost: the next build decodes the covers again
+        unlink(unfinished, () => {});
+      }
+    },
+  };
 }
 
 /**
@@ -96,10 +140,10 @@ const cloth = new Set(["classics", "fantasy", "history", "poetry"]);
 /**
  * An automatic spine, made without an AI assistant. Classics, fantasy, history, poetry and books without a cover get
  * a cloth binding with foil lettering. Others show their whole front cover, small, on its main color.
- * Volumes of one series look alike.
+ * Volumes of one series look alike. A build passes colorsOf from coverColors to reuse earlier work.
  */
-export async function autoDesign(book, cover) {
-  const colors = cover ? await palette(cover) : [rgb(book.spineColor)];
+export async function autoDesign(book, cover, colorsOf = palette) {
+  const colors = cover ? await colorsOf(cover) : [rgb(book.spineColor)];
   if (!cover || cloth.has(book.shelf)) return clothDesign(book, colors);
 
   const number = seriesNumber(book.title);
